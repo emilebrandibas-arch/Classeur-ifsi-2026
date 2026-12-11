@@ -4,8 +4,8 @@
 
 ## Fichiers imprimables
 
-- [Atlas schémas A4 portrait : 15 pages, une planche par système](https://drive.google.com/file/d/1yU5q8aFF9eGdDzRSRRujMgr1Yg-Ezsai/view?usp=drivesdk)
-- [Atlas schémas A5 paysage : 15 pages, une planche par système](https://drive.google.com/file/d/17VlCWTjBg3TV0kBH73zyBMOhzjK2gbhS/view?usp=drivesdk)
+- [Atlas schémas A4 portrait : 15 pages, une planche par système](../documents/ATLAS_ANATOMIE_15_SCHEMAS_A4_PORTRAIT.pdf)
+- [Atlas schémas A5 paysage : 15 pages, une planche par système](../documents/ATLAS_ANATOMIE_15_SCHEMAS_A5_PAYSAGE.pdf)
 - [ZIP : 30 PDF individuels A4/A5, 30 JPG et les recueils](https://drive.google.com/file/d/1p-HcVeuSX3Zm49zKZoJcdJf50yPs4jHf/view?usp=drivesdk)
 - [Dossier Google Drive](https://drive.google.com/drive/folders/1rTlKi1mnA3EdkZ5d3wGG6E4eaKBeRHkH)
 - [Page de la catégorie](../anatomie/index.html)
