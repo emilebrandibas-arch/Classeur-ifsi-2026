@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Retrouver une fiche · Classeur IFSI</title>
+<style>body{font:1rem/1.6 system-ui,sans-serif;background:#f3f8f9;color:#17283b;margin:0;padding:2rem}main{max-width:38rem;margin:10vh auto;background:white;border-radius:1rem;padding:1.75rem}a{color:#185b69}h1{line-height:1.2}</style>
+</head><body><main>
+<h1>Retrouver une fiche</h1>
+<p id="info" role="status">Recherche du document mis à jour…</p>
+<p><a href="/Classeur-ifsi-2026/">Retour au classeur</a></p>
+<noscript><p>Ouvre le classeur pour retrouver la fiche par son titre.</p></noscript>
+</main><script>
+(async () => {
+  const root = '/Classeur-ifsi-2026/';
+  const aliases = {"cb20b29b180e3e97804b3b0964e87a9f2b70c0aae9de53a0810a9fc0eb4fd5bb":"cours/UE_B1_Tegumentaire_2026.html","4bc3090a24d55769f7a96d151ecbcc5d571c0b12de8d2d1757c81ef263f1c247":"cours/UE_B3_CM_Douleur_Plaies_Prescriptions.html","511a2d09aa843ae5e39cdeb18ebcd36032df28eff5be0700940c27d5078aa2e0":"documents/UE_A1_TD13_Cas_M_L_A4.pdf","9fbe7314525bc6563fe6c161e7141dd75dcf0bea7cf54a2a6deff8891143a7c9":"documents/UE_A1_TD13_Cas_M_L_A5.pdf","a79d059c124298ac4849a1d033dbd35958240d220634b7d94806738ca36fc774":"documents/UE_A1_TDX_Cas_Mme_C_A4.pdf","0963a2ed117bbd1fe0bf4b0951bd8711fc6c1008430349286db5f9f2f19e24cb":"documents/UE_A1_TDX_Cas_Mme_C_A5.pdf","a8080186f288293d6486ee4f968a2f4431cd693749e653bc5ee4076d3d2497c8":"documents/UE_B1_Appareil_Tegumentaire_Cours_A4.pdf","e3c67b5204722ec993b76dd2aac8edcb86c9893c5fa63281eaa472962d9e9593":"documents/UE_B1_Appareil_Tegumentaire_Fiches_A5_RV.pdf","bd09c5c6ce0fd4ec7c82a4be3a996cc4cb317fdf50cd1ce2b2424b389ca41ef7":"documents/UE_B1_Cardiovasculaire_Cours_A4.pdf","43879d6ccadfa73b87c72dbe650cb689a00f0c65111d674a5a5cdb0faf1fbbaa":"documents/UE_B1_Cardiovasculaire_Fiche_A5_RV.pdf","a90d085c8655a22b29e740ad281171d198d8278d598fcbf1e0f1aef5f845182e":"documents/UE_B3_Ateliers_Pratiques_Semaine_46_Cours_A4.pdf","c97fd1e9cfd7811936f7e525b9dee8f01a076fd014a3cef6a9592aede54a5c85":"documents/UE_B3_Ateliers_Pratiques_Semaine_46_Fiches_A5_RV.pdf","2343e02cb4f8ffc632691858de127c625ff4a36232559451d205155809f6b825":"documents/UE_B3_CM_Examens_biologiques_prelevements_Cours_A4.pdf","a93ee70b6655360f027bc1948393d386a5ee1d2b7112d18325c9e914c38cf8f0":"documents/UE_B3_CM_Examens_biologiques_prelevements_Fiches_A5.pdf","83008a66ab4281f7ddd29c0451686739a504c69866ea551b4c492b8ec14ec8f6":"documents/UE_B3_Carte_mentale_Plaies_Escarres_Pansements_A5_RV.pdf","89f26f9708335ff9b763b2af199d436f5c2169bdd0332355b1c75de32f78a5c0":"documents/UE_B3_Introduction_Formes_hors_injectables_A4.pdf","03f3d4acd83deb24da76edb3c6f65ea3f6eb3d3be835d22dd4d3e68854980205":"documents/UE_B3_Introduction_Formes_hors_injectables_A5.pdf","22fa8152402fcccbf7c532474312da4703e930091a6978b3235ce65df6bb8d74":"documents/UE_B3_Per_os_solide_A4.pdf","5465fad48150587549ab1cceac530ed4c4ca743e9b9d27c78a95ec603b695751":"documents/UE_B3_Per_os_solide_A5.pdf","e08872ee237f2ce68d75fcc0fbe68913391ca3fe30d4d367985d788bb9ae333e":"documents/UE_B3_Per_os_liquide_A4.pdf","1496d4f49e4af225027558d23f5fd8e96b8431daea01032d98d1cd85edcb3ba0":"documents/UE_B3_Per_os_liquide_A5.pdf","8b9b6ad7241a8fd5e051b8c160c002fde45923e2663d17ec7b956eea26073d13":"documents/UE_B3_Voie_transmuqueuse_A4.pdf","d4533c571cd28d5c51aa2d5b1363344da609a4dfd804c378b3813a4250fea560":"documents/UE_B3_Voie_transmuqueuse_A5.pdf","e6c9dc631dccfae8910728bff828ab8fcfbe2c0f2e1063cd859f1ecf4a223b43":"documents/UE_B3_Voie_pulmonaire_A4.pdf","ab677a4db4a080497d00843ca3ad537333367a98d3b97de20b2eeaddfee7185a":"documents/UE_B3_Voie_pulmonaire_A5.pdf","b25807e75e78adbba00dbc09bc779ff274498e756d99648d006199cf40516d14":"documents/UE_C2_Expositions_environnementales_professionnelles_A4.pdf","c00d9b618b54564aa1e19cd860cea1823a28c518ecc6c19e69b971645a832bfa":"documents/UE_C2_Expositions_environnementales_professionnelles_A5.pdf","5bd23d5e0e15535844f22e04af86dc88cb9f62e14992559a6aae9616efc6e4a9":"documents/UE_C2_Maladies_professionnelles_A4.pdf","aa89d84b9f8ddd0be04c9c810abb9a961b7e096603581fcd6234d183385befb4":"documents/UE_C2_Maladies_professionnelles_A5.pdf","7f87f3fb78328a078ec5aafb8587ba4f50a91e0a2730454423a658d717798b44":"documents/UE_C2_Expositions_biologiques_A4.pdf","ef260aaa235491eb2b8e8cfa5bfe24b11b57e117655c45c60de8a0429e239e27":"documents/UE_C2_Expositions_biologiques_A5.pdf","3bca7b6a1c5143b92771242c85a00b2a10e70a01a8db0ab33596c46f3f59595c":"import-queue/UE_B3_CM15_Responsabilite_infirmiere.json","7d2b401834fb5d5cd9ed208013451aed310cb3ee2d753372e0ec13b4a908468e":"lexiques/UE_B3_Douleur_Plaies_Prescriptions.md","8470e5321fd23ff7e80092cf7600d687febab7eca1200d4568b0f48808733830":"lexiques/UE_C1_CM3_Determinants_Prevention_Promotion.md","987222cc8c36ee83b216de634248a746fcc94d8d0f8d8a7c21d8ec15a6e0c090":"lexiques/UE_E3_Representations_Posture_ESI.md","2112bd0078ce9314ec46b08be9eedb7dd9bdea62a343c69b05ae4c8caabf52d5":"sommaires/Suivi.md"};
+  const unavailable = () => {
+    document.getElementById('info').textContent =
+      'Ce lien ne correspond pas à un document disponible. Tu peux rechercher la fiche par son titre dans le classeur.';
+  };
+  if (!location.pathname.startsWith(root) || !globalThis.crypto?.subtle) return unavailable();
+  try {
+    const path = decodeURIComponent(location.pathname.slice(root.length));
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path));
+    const key = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (!Object.hasOwn(aliases, key)) return unavailable();
+    const dest = root + aliases[key].split('/').map(encodeURIComponent).join('/');
+    const page = /^#page=[1-9]\d{0,3}$/i.test(location.hash) ? location.hash : '';
+    location.replace(dest + page);
+  } catch (_) {
+    unavailable();
+  }
+})();
+</script></body></html>
