@@ -333,29 +333,34 @@
     );
     attachClose();
   }
-  const tests = [
-    {q:'Une solution contient 500 mg dans 10 mL. Quel volume contient 150 mg ?', answer:3, unit:'mL', reason:'500 ÷ 10 = 50 mg/mL ; 150 ÷ 50 = 3 mL.'},
-    {q:'Un flacon contient 1 g de principe actif dans 20 mL. Quel volume correspond à 250 mg ?', answer:5, unit:'mL', reason:'1 g = 1000 mg ; 1000 ÷ 20 = 50 mg/mL ; 250 ÷ 50 = 5 mL.'},
-    {q:'250 mL doivent passer en 2 heures. Quel débit en mL/h ?', answer:125, unit:'mL/h', reason:'250 ÷ 2 = 125 mL/h.'},
-    {q:'Une perfusion de 750 mL passe en 5 heures. Quel débit en mL/h ?', answer:150, unit:'mL/h', reason:'750 ÷ 5 = 150 mL/h.'},
-    {q:'Un comprimé est dosé à 200 mg. Combien de comprimés de même dosage représentent 400 mg ?', answer:2, unit:'comprimés', reason:'400 ÷ 200 = 2 comprimés.'}
-  ];
   function doseModule() {
-    let index = 0;
-    showModal('<h2>Mini-quiz — calculs de doses</h2><p>Exercices de calcul pour étudiants, sans valeur de prescription. En situation réelle, vérifier la prescription, le protocole et les contrôles de sécurité.</p><div id="doseExercise"></div>' + closeButton);
+    const bank=window.IFSI_QUIZ_BANK||{};
+    showModal('<h2>Quiz IFSI · auto-évaluation</h2><p>Une réponse par question. La note sur 20 et les corrections expliquées s’affichent à la fin. Les calculs sont des exercices, pas des prescriptions.</p><div id="doseExercise"></div>'+closeButton);
     attachClose();
-    const root = document.querySelector('#doseExercise');
-    const show = () => {
-      const t = tests[index];
-      root.innerHTML = '<div class="dose-card"><p><b>Question '+(index+1)+' / '+tests.length+'</b></p><p>'+E(t.q)+'</p><label>Réponse ('+E(t.unit)+') <input type="number" id="doseAnswer" inputmode="decimal" step="any"></label><div class="dose-feedback" id="doseFeedback"></div><div class="modal-footer"><button type="button" class="btn" id="doseCheck">Corriger</button><button type="button" class="btn primary" id="doseNext">Question suivante</button></div></div>';
-      document.querySelector('#doseCheck').onclick = () => {
-        const input = document.querySelector('#doseAnswer'), raw = input.value.trim();
-        const ok = raw!=='' && Number.isFinite(Number(raw)) && Math.abs(Number(raw)-t.answer)<0.00001;
-        document.querySelector('#doseFeedback').innerHTML = '<p class="'+(ok?'good-answer':'try-answer')+'">'+(ok?'Bonne réponse.':'Réponse attendue : '+t.answer+' '+E(t.unit)+'.')+'</p><p>'+E(t.reason)+'</p>';
-      };
-      document.querySelector('#doseNext').onclick = () => { index=(index+1)%tests.length; show(); };
+    const root=document.querySelector('#doseExercise');
+    let questions=[],answers=[],index=0,done=false,theme='';
+    const by=id=>root.querySelector('#'+id);
+    const mix=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
+    const setup=()=>{
+      root.innerHTML='<label for="quizTheme">Thème</label> <select id="quizTheme"><option value="">Tous les thèmes (12 questions)</option>'+Object.entries(bank).map(([label,list])=>'<option value="'+E(label)+'">'+E(label)+' ('+list.length+')</option>').join('')+'</select> <button type="button" class="btn primary" id="quizStart">Commencer</button>';
+      by('quizStart').onclick=()=>{theme=by('quizTheme').value;questions=mix(theme?(bank[theme]||[]):Object.values(bank).flat()).slice(0,theme?Infinity:12).map(([q,options,correct,reason])=>{const shuffled=mix(options.map((text,i)=>({text,ok:i===correct})));return {q,options:shuffled.map(x=>x.text),correct:shuffled.findIndex(x=>x.ok),reason}});answers=Array(questions.length).fill(null);index=0;done=false;show()};
     };
-    show();
+    const show=()=>{
+      if(!questions.length){root.innerHTML='<p>Aucune question disponible. Actualise le classeur.</p>';return}
+      if(done){finish();return}
+      const item=questions[index];
+      root.innerHTML='<div class="dose-card"><p><b>Question '+(index+1)+' / '+questions.length+'</b></p><p id="quizStem">'+E(item.q)+'</p><fieldset style="border:0;padding:0"><legend>Choisis une réponse</legend>'+item.options.map((o,i)=>'<label style="display:block;margin:.65rem 0"><input type="radio" name="quizAnswer" value="'+i+'"'+(answers[index]===i?' checked':'')+'> '+String.fromCharCode(65+i)+'. '+E(o)+'</label>').join('')+'</fieldset><p id="doseFeedback" role="status"></p><div class="modal-footer"><button type="button" class="btn" id="quizPrev" '+(index===0?'disabled':'')+'>Précédente</button><button type="button" class="btn primary" id="doseNext">'+(index===questions.length-1?'Terminer et voir ma note':'Question suivante')+'</button></div></div>';
+      root.querySelectorAll('input[name="quizAnswer"]').forEach(el=>{el.onchange=()=>{answers[index]=Number(el.value);by('doseFeedback').textContent='Réponse enregistrée.'}});
+      by('quizPrev').onclick=()=>{if(index>0){index--;show()}};
+      by('doseNext').onclick=()=>{if(answers[index]===null){by('doseFeedback').textContent='Choisis une réponse avant de continuer.';return}if(index===questions.length-1){done=true;finish()}else{index++;show()}};
+    };
+    const finish=()=>{
+      const count=questions.filter((q,i)=>q.correct===answers[i]).length;
+      const note=(20*count/questions.length).toLocaleString('fr-FR',{maximumFractionDigits:2});
+      root.innerHTML='<h3 id="quizScore" role="status">Ta note : '+note+' / 20 ('+count+' bonnes réponses sur '+questions.length+')</h3><p>Une bonne réponse vaut un point, sans point négatif.</p><ol>'+questions.map((q,i)=>'<li style="margin-bottom:1rem"><b>'+E(q.q)+'</b><br>Ta réponse : '+E(q.options[answers[i]]||'Sans réponse')+'<br>Bonne réponse : '+E(q.options[q.correct])+'<br>'+E(q.reason)+'</li>').join('')+'</ol><p>Références : <a href="https://www.has-sante.fr/jcms/c_2612334/fr/faire-dire">HAS : Faire dire</a> · <a href="https://www.sf2h.net/publications/actualisation-des-precautions-standard.html">SF2H : précautions standard</a> · <a href="https://www.ameli.fr/assure/sante/examen/analyse/lire-resultats-prise-sang">Assurance Maladie : prise de sang</a>. Les questions sur le décubitus sont des exercices généraux, à confronter à la capsule du cours.</p><button type="button" class="btn primary" id="quizAgain">Nouvelle série</button>';
+      by('quizAgain').onclick=setup;by('quizScore').scrollIntoView?.({block:'nearest'});
+    };
+    setup();
   }
 
   /* Extensions pédagogiques – glossaire tiré des fiches A4/A5 IFSI ; familles

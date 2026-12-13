@@ -37,7 +37,7 @@ for (const [drug,type,period] of cases) {
 const page=fs.readFileSync(path.join(root,'medicaments.html'),'utf8');
 const search=fs.readFileSync(path.join(root,'medicaments-recherche.js'),'utf8');
 assert.match(page,/\.prescription-mark\.new\{color:#9e1727/);
-assert.match(page,/\.prescription-mark\.prior\{color:#8e2430/);
+assert.match(page,/\.prescription-mark\.prior\{color:#254750/);
 assert.match(page,/value="ancien"/);
 assert.match(page,/value="nouveau"/);
 assert.ok(page.indexOf('medicaments-prescription.js')<page.indexOf('medicaments-recherche.js'),'L’ordre des scripts doit être correct');
