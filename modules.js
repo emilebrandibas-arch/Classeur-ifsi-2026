@@ -335,30 +335,61 @@
   }
   function doseModule() {
     const bank=window.IFSI_QUIZ_BANK||{};
-    showModal('<h2>Quiz IFSI · auto-évaluation</h2><p>Une réponse par question. La note sur 20 et les corrections expliquées s’affichent à la fin. Les calculs sont des exercices, pas des prescriptions.</p><div id="doseExercise"></div>'+closeButton);
+    showModal('<h2>Quiz IFSI · auto-évaluation</h2><p>Choisis un thème, un format et une longueur. Tu peux revenir en arrière et refaire les séries. La note sur 20 et les corrections s’affichent à la fin. Les calculs sont fictifs, sans valeur de prescription.</p><div id="doseExercise"></div>'+closeButton);
     attachClose();
     const root=document.querySelector('#doseExercise');
-    let questions=[],answers=[],index=0,done=false,theme='';
+    const tags={qcm:'QCM à choix unique',multi:'QCM à réponses multiples',vf:'Vrai / faux',nombre:'Calcul rédigé'};
+    let questions=[],answers=[],index=0,config={theme:'',style:'',length:'12'};
     const by=id=>root.querySelector('#'+id);
     const mix=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
-    const setup=()=>{
-      root.innerHTML='<label for="quizTheme">Thème</label> <select id="quizTheme"><option value="">Tous les thèmes (12 questions)</option>'+Object.entries(bank).map(([label,list])=>'<option value="'+E(label)+'">'+E(label)+' ('+list.length+')</option>').join('')+'</select> <button type="button" class="btn primary" id="quizStart">Commencer</button>';
-      by('quizStart').onclick=()=>{theme=by('quizTheme').value;questions=mix(theme?(bank[theme]||[]):Object.values(bank).flat()).slice(0,theme?Infinity:12).map(([q,options,correct,reason])=>{const shuffled=mix(options.map((text,i)=>({text,ok:i===correct})));return {q,options:shuffled.map(x=>x.text),correct:shuffled.findIndex(x=>x.ok),reason}});answers=Array(questions.length).fill(null);index=0;done=false;show()};
+    const matrix=(theme,mode)=>{const all=theme==='@cours'?Object.entries(bank).filter(([t])=>t!=='Calculs de doses').flatMap(([,rs])=>rs):theme?(bank[theme]||[]):Object.values(bank).flat();return mode?all.filter(x=>(x[4]||'qcm')===mode):all};
+    const format=(row)=>{
+      const [q,options,correct,reason,type='qcm',result,unit,phrase]=row;
+      if(type==='nombre')return {q,reason,type,result,unit,phrase};
+      const good=new Set(Array.isArray(correct)?correct:[correct]);
+      const raw=options.map((text,i)=>({text,ok:good.has(i)}));
+      const shuffled=type==='vf'?raw:mix(raw);
+      return {q,options:shuffled.map(x=>x.text),correct:shuffled.flatMap((x,i)=>x.ok?[i]:[]),type,reason};
     };
+    const number=s=>{const t=s.trim().replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(t)?Number(t):NaN};
+    const setup=()=>{
+      root.innerHTML='<div style="display:grid;gap:.65rem"><label for="quizTheme">Thème</label><select id="quizTheme"><option value="">Tous les thèmes</option><option value="@cours">Connaissances de cours seulement</option>'+Object.entries(bank).map(([label,list])=>'<option value="'+E(label)+'">'+E(label)+' ('+list.length+')</option>').join('')+'</select><label for="quizStyle">Type de test</label><select id="quizStyle"><option value="">Formats mélangés</option>'+Object.entries(tags).map(([k,v])=>'<option value="'+k+'">'+E(v)+'</option>').join('')+'</select><label for="quizLength">Nombre de questions</label><select id="quizLength"><option value="5">5 · rapide</option><option value="12">12 · entraînement</option><option value="20">20 · examen blanc</option><option value="0">Toute la sélection</option></select><p id="quizAvailable" role="status"></p><button type="button" class="btn primary" id="quizStart">Commencer</button></div>';
+      for(const [id,k] of [['quizTheme','theme'],['quizStyle','style'],['quizLength','length']])by(id).value=config[k];
+      const check=()=>{const n=matrix(by('quizTheme').value,by('quizStyle').value).length;by('quizAvailable').textContent=n+' question'+(n>1?'s':'')+' dans cette sélection.';by('quizStart').disabled=!n};
+      by('quizTheme').onchange=by('quizStyle').onchange=check;check();
+      by('quizStart').onclick=()=>{config={theme:by('quizTheme').value,style:by('quizStyle').value,length:by('quizLength').value};const list=mix(matrix(config.theme,config.style));questions=(Number(config.length)?list.slice(0,Number(config.length)):list).map(format);restart()};
+    };
+    const restart=()=>{answers=questions.map(x=>x.type==='nombre'?{value:'',work:'',sentence:''}:[]);index=0;show()};
     const show=()=>{
-      if(!questions.length){root.innerHTML='<p>Aucune question disponible. Actualise le classeur.</p>';return}
-      if(done){finish();return}
-      const item=questions[index];
-      root.innerHTML='<div class="dose-card"><p><b>Question '+(index+1)+' / '+questions.length+'</b></p><p id="quizStem">'+E(item.q)+'</p><fieldset style="border:0;padding:0"><legend>Choisis une réponse</legend>'+item.options.map((o,i)=>'<label style="display:block;margin:.65rem 0"><input type="radio" name="quizAnswer" value="'+i+'"'+(answers[index]===i?' checked':'')+'> '+String.fromCharCode(65+i)+'. '+E(o)+'</label>').join('')+'</fieldset><p id="doseFeedback" role="status"></p><div class="modal-footer"><button type="button" class="btn" id="quizPrev" '+(index===0?'disabled':'')+'>Précédente</button><button type="button" class="btn primary" id="doseNext">'+(index===questions.length-1?'Terminer et voir ma note':'Question suivante')+'</button></div></div>';
-      root.querySelectorAll('input[name="quizAnswer"]').forEach(el=>{el.onchange=()=>{answers[index]=Number(el.value);by('doseFeedback').textContent='Réponse enregistrée.'}});
+      const item=questions[index],a=answers[index];
+      const body=item.type==='nombre'
+        ?'<label for="quizWork">Pose ton calcul</label><textarea id="quizWork" rows="3" placeholder="Écris les étapes de ton calcul…" style="display:block;width:100%;margin:.3rem 0 .65rem"></textarea><label for="doseAnswer">Résultat chiffré ('+E(item.unit)+')</label> <input type="text" inputmode="decimal" id="doseAnswer" size="10" autocomplete="off"><label for="quizSentence" style="display:block;margin-top:.7rem">Rédige ta réponse avec les unités</label><textarea id="quizSentence" rows="2" placeholder="Dans … mL, il y a … mg." style="display:block;width:100%;margin:.3rem 0"></textarea><small>La note vérifie le résultat chiffré. Le corrigé te permettra de comparer ton raisonnement et ta phrase.</small>'
+        :'<fieldset style="border:0;padding:0"><legend>'+(item.type==='multi'?'Coche toutes les bonnes réponses':'Choisis une réponse')+'</legend>'+item.options.map((o,i)=>'<label style="display:block;margin:.65rem 0"><input type="'+(item.type==='multi'?'checkbox':'radio')+'" name="quizAnswer" value="'+i+'"'+(a.includes(i)?' checked':'')+'> '+String.fromCharCode(65+i)+'. '+E(o)+'</label>').join('')+'</fieldset>';
+      root.innerHTML='<div class="dose-card"><p><b>Question '+(index+1)+' / '+questions.length+' · '+E(tags[item.type]||'Quiz')+'</b></p><p id="quizStem">'+E(item.q)+'</p>'+body+'<p id="doseFeedback" role="status"></p><div class="modal-footer"><button type="button" class="btn" id="quizPrev" '+(index===0?'disabled':'')+'>Précédente</button><button type="button" class="btn primary" id="doseNext">'+(index===questions.length-1?'Terminer et voir ma note':'Question suivante')+'</button></div></div>';
+      if(item.type==='nombre'){
+        for(const [id,k] of [['doseAnswer','value'],['quizWork','work'],['quizSentence','sentence']]){const field=by(id);field.value=a[k];field.oninput=()=>{a[k]=field.value}};
+      }else root.querySelectorAll('input[name="quizAnswer"]').forEach(el=>{el.onchange=()=>{answers[index]=[...root.querySelectorAll('input[name="quizAnswer"]:checked')].map(e=>Number(e.value));by('doseFeedback').textContent='Réponse enregistrée.'}});
       by('quizPrev').onclick=()=>{if(index>0){index--;show()}};
-      by('doseNext').onclick=()=>{if(answers[index]===null){by('doseFeedback').textContent='Choisis une réponse avant de continuer.';return}if(index===questions.length-1){done=true;finish()}else{index++;show()}};
+      by('doseNext').onclick=()=>{
+        if(item.type==='nombre'){
+          a.value=by('doseAnswer').value;a.work=by('quizWork').value;a.sentence=by('quizSentence').value;
+          if(!Number.isFinite(number(a.value))){by('doseFeedback').textContent='Saisis un nombre dans le résultat chiffré.';return}
+        }else if(!answers[index].length){by('doseFeedback').textContent='Choisis une réponse avant de continuer.';return}
+        if(index===questions.length-1)finish();else{index++;show()}
+      };
     };
     const finish=()=>{
-      const count=questions.filter((q,i)=>q.correct===answers[i]).length;
+      const isOK=(q,a)=>q.type==='nombre'?Math.abs(number(a.value)-q.result)<=0.00001:q.correct.length===a.length&&q.correct.every(i=>a.includes(i));
+      const count=questions.filter((q,i)=>isOK(q,answers[i])).length;
       const note=(20*count/questions.length).toLocaleString('fr-FR',{maximumFractionDigits:2});
-      root.innerHTML='<h3 id="quizScore" role="status">Ta note : '+note+' / 20 ('+count+' bonnes réponses sur '+questions.length+')</h3><p>Une bonne réponse vaut un point, sans point négatif.</p><ol>'+questions.map((q,i)=>'<li style="margin-bottom:1rem"><b>'+E(q.q)+'</b><br>Ta réponse : '+E(q.options[answers[i]]||'Sans réponse')+'<br>Bonne réponse : '+E(q.options[q.correct])+'<br>'+E(q.reason)+'</li>').join('')+'</ol><p>Références : <a href="https://www.has-sante.fr/jcms/c_2612334/fr/faire-dire">HAS : Faire dire</a> · <a href="https://www.sf2h.net/publications/actualisation-des-precautions-standard.html">SF2H : précautions standard</a> · <a href="https://www.ameli.fr/assure/sante/examen/analyse/lire-resultats-prise-sang">Assurance Maladie : prise de sang</a>. Les questions sur le décubitus sont des exercices généraux, à confronter à la capsule du cours.</p><button type="button" class="btn primary" id="quizAgain">Nouvelle série</button>';
-      by('quizAgain').onclick=setup;by('quizScore').scrollIntoView?.({block:'nearest'});
+      const detail=(q,i)=>{
+        const a=answers[i], yours=q.type==='nombre'?a.value+' '+q.unit:a.map(j=>q.options[j]).join(' ; ');
+        const correct=q.type==='nombre'?q.phrase:q.correct.map(j=>q.options[j]).join(' ; ');
+        const written=q.type==='nombre'?'<br>Ton calcul : <span style="white-space:pre-wrap">'+E(a.work||'Non renseigné')+'</span><br>Ta phrase : '+E(a.sentence||'Non renseignée')+'<br>Calcul attendu : '+E(q.reason):'<br>'+E(q.reason);
+        return '<li style="margin-bottom:1rem"><b>'+E(q.q)+'</b><br>'+ (isOK(q,a)?'✓ Correct':'✗ À revoir')+'<br>Ta réponse : '+E(yours||'Sans réponse')+'<br>Réponse attendue : '+E(correct)+written+'</li>';
+      };
+      root.innerHTML='<h3 id="quizScore" role="status">Ta note : '+note+' / 20 ('+count+' bonnes réponses sur '+questions.length+')</h3><p>Un point par réponse exacte, sans point négatif. En QCM multiple, il faut toutes les bonnes réponses et aucune autre.</p><div class="modal-footer"><button type="button" class="btn" id="quizRetry">Refaire la même série</button> <button type="button" class="btn primary" id="quizAgain">Choisir une nouvelle série</button></div><ol>'+questions.map(detail).join('')+'</ol><p>Repères : <a href="https://www.has-sante.fr/jcms/c_2612334/fr/faire-dire">HAS : Faire dire</a> · <a href="https://www.sf2h.net/publications/actualisation-des-precautions-standard.html">SF2H : précautions standard</a> · <a href="https://www.ameli.fr/assure/sante/examen/analyse/lire-resultats-prise-sang">Assurance Maladie : prise de sang</a>. Les exercices du décubitus sont généraux, à confronter à la capsule.</p>';
+      by('quizAgain').onclick=setup;by('quizRetry').onclick=restart;by('quizScore').scrollIntoView?.({block:'nearest'});
     };
     setup();
   }
