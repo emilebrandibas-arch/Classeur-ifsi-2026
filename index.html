@@ -80,7 +80,7 @@ initPersistence();applyUEFixes();persist();refresh();
 </script><script src="./lexique-ifsi.js?v=20261105-c1-1142"></script><script src="./medicaments-repertoire.js?v=20261119-v2"></script><script src="./modules.js?v=20261119-medicaments-v2"></script><script async src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" onload="pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'"></script><script>
 (() => {
 'use strict';
-const kinds=new Set(['CM','COURS','TD','TP']);
+const kinds=new Set(['CM','COURS','TD','TP','ANNEXE','QCM','FICHE']);
 const engine=window.speechSynthesis;
 function make(tag,opts={},label=''){
  const e=document.createElement(tag);for(const [k,v] of Object.entries(opts)){if(k==='style')e.style.cssText=v;else e[k]=v;}if(label)e.textContent=label;return e;
@@ -136,6 +136,8 @@ async function copy(record,announce){
 let activeAudio=null;
 function open(preferred,opts={}){
  const records=state.records.filter(r=>!r.archived&&kinds.has(r.type));
+ let format=opts.format||(preferred?(preferred.type==='FICHE'?'A5':'A4'):state.bind||'A4');
+ const matchesFormat=r=>format==='tous'||(r.type==='FICHE'?'A5':'A4')===format;
  if(!records.length){toast('Aucun cours disponible.');return}
  if(!engine||!window.SpeechSynthesisUtterance){toast('La lecture vocale est indisponible ici. Essaie dans Chrome ou Safari.');return}
  activeAudio?.close();
@@ -149,6 +151,7 @@ function open(preferred,opts={}){
  rate.value='1';
  for(const [k,v] of [['0','Désactivé'],['10','10 minutes'],['20','20 minutes'],['30','30 minutes'],['45','45 minutes'],['60','1 heure'],['120','2 heures'],['180','3 heures']])timer.add(new Option(v,k));
  for(const g of groups){const [sem,ue]=g.split('|');unit.add(new Option(sem+' · UE '+ue+(UE_NAMES[ue]?' — '+UE_NAMES[ue]:''),g))}
+ const formats=make('select',{id:'ifsiAudioFormat'});for(const [v,t] of [['A4','Cours A4'],['A5','Fiches A5'],['tous','A4 et A5']])formats.add(new Option(t,v));formats.value=format;
  const field=(title,input)=>{const label=make('label',{},title);label.style.cssText='display:grid;gap:5px;font-weight:650;min-width:0';input.className='pill';input.style.cssText='min-height:44px;width:100%;font-size:1rem';label.append(input);return label};
  const button=(label,primary=false)=>make('button',{className:'pill'+(primary?' main':''),type:'button',style:'min-height:44px;font-size:1rem'},label);
  const play=button('Lecture',true), pause=button('Pause'), reset=button('Revenir au début'), share=button('Copier le lien du cours'), read=button('Voir dans le classeur');
@@ -159,7 +162,7 @@ function open(preferred,opts={}){
  controls.append(play,pause,reset,read,share,modalMic,guide);
  const status=make('p',{style:'margin:0;color:#435d66;min-height:1.55em'});status.setAttribute('role','status');
  const alert=t=>{status.textContent=t};
- sheet.append(heading,help,field('Semestre et UE',unit),field('Cours',course),field('Vitesse',rate),field('Minuteur sommeil',timer),controls,status);
+ sheet.append(heading,help,field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Vitesse',rate),field('Minuteur sommeil',timer),controls,status);
  showModal('<button id="closeModal" class="pill" type="button" aria-label="Fermer le lecteur">Fermer</button><div id="ifsiAudioMount"></div>');
  const layer=document.querySelector('#modalLayer'),mount=document.querySelector('#ifsiAudioMount');mount.append(sheet);
  let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
@@ -196,7 +199,7 @@ function open(preferred,opts={}){
   cursor=0;alert(picked?.seed?'Prêt à écouter.':'Cours local : non partageable depuis cet appareil.');buttons()
  }
  function options(id){
-  const found=records.filter(r=>r.sem+'|'+r.ue===unit.value).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}));
+  const found=records.filter(r=>r.sem+'|'+r.ue===unit.value&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}));
   course.replaceChildren(...found.map(r=>new Option(r.title,r.id)));
   if(found.some(r=>r.id===id))course.value=id;choose()
  }
@@ -217,7 +220,7 @@ function open(preferred,opts={}){
   }finally{await pdf.destroy().catch(()=>{})}
  }
  async function nextInQueue(id){
-  const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));
+  const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));
   const from=ordered.findIndex(r=>r.id===picked?.id);
   for(const next of ordered.slice(from+1)){
    if(id!==serial||!speaking)return;
@@ -267,9 +270,10 @@ function open(preferred,opts={}){
  pause.onclick=()=>{stop({keepSleep:true});alert('En pause. Le passage en cours reprendra au début.')};
  reset.onclick=()=>{stop();cursor=0;alert('Retour au début. Appuie sur Lecture.')};
  unit.onchange=()=>options();course.onchange=choose;
+ formats.onchange=()=>{format=formats.value;const valid=groups.filter(g=>records.some(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)));const oldUnit=unit.value;unit.replaceChildren(...valid.map(g=>new Option(g.replace('|',' · UE '),g)));if(valid.includes(oldUnit))unit.value=oldUnit;options();if(!valid.length)alert('Aucun document de ce format.')};
  timer.onchange=()=>{if(speaking){sleep();alert(timer.value==='0'?'Minuteur désactivé.':'Minuteur réglé sur '+timer.value+' min.')}else timerStop()};
  share.onclick=()=>copy(picked,alert);
- read.onclick=()=>{if(!picked)return;const r=picked;stop();closeModal();state.sem=r.sem;state.bind='A4';state.search='';document.querySelector('#searchBox').value='';state.at=0;persist();refresh();jumpDoc(r.id)};
+ read.onclick=()=>{if(!picked)return;const r=picked;stop();closeModal();state.sem=r.sem;state.bind=r.type==='FICHE'?'A5':'A4';state.search='';document.querySelector('#searchBox').value='';state.at=0;persist();refresh();jumpDoc(r.id)};
  if(preferred&&records.some(r=>r.id===preferred.id))unit.value=preferred.sem+'|'+preferred.ue;else if(groups.some(g=>g.startsWith(state.sem+'|')))unit.value=groups.find(g=>g.startsWith(state.sem+'|'));
  options(preferred?.id);unit.focus();
  api.run=(kind,val)=>{
@@ -279,7 +283,7 @@ function open(preferred,opts={}){
   if(kind==='restart'){stop();cursor=0;void start(true);return}
   if(kind==='timer'){timer.value=String(val);timer.onchange();if(!speaking)alert(val?'Minuteur réglé sur '+val+' min. Lance la lecture quand tu veux.':'Minuteur désactivé.');return}
   if(kind==='rate'){rate.value=val;if(speaking){stop({keepSleep:true});void start(true)}alert('Vitesse '+Number(val).toLocaleString('fr-FR')+'×.');return}
-  if(kind==='course'){const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
+  if(kind==='course'){const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
   if(kind==='read'){read.onclick();return}
   if(kind==='share'){share.onclick();return}
  };
@@ -338,7 +342,7 @@ function findVoiceUnit(value){
  return voiceUnit(value)||Object.entries(UE_NAMES).find(([,title])=>normalized(value).endsWith(normalized(title)))?.[0]||'';
 }
 function voiceMessage(message){voiceState.textContent=message;toast(message)}
-const voiceGuide='Ouvre A un · Écoute B deux · Lis le cours sur l’hémostase · Pause · Reprends · Cours suivant · Plus lentement · Minuteur une heure · Ouvre le semestre deux · Lis la définition de dyspnée.';
+const voiceGuide='Ouvre A un · Écoute B deux en A5 · Ouvre le quiz · Lis la question · Réponse trois · Ouvre médicament paracétamol · Lis le lexique · Lis le cours sur l’hémostase · Pause · Reprends · Cours suivant · Plus lentement · Minuteur une heure · Ouvre le semestre deux · Lis la définition de dyspnée.';
 function audioVoiceHelp(display=voiceMessage){display(voiceGuide)}
 const speechWords=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const listenPrefix=/^(?:ecoute(?:r)?|lis|lire|mets|mettre|lance(?:r)?|demarre(?:r)?)(?:\s|$)/;
@@ -350,6 +354,44 @@ function timerFrom(words){
  const n=voiceNumbers[m[1]]||{dix:10,vingt:20,trente:30,'quarante cinq':45,soixante:60,'cent vingt':120,'cent quatre vingt':180,'cent quatre vingts':180}[m[1]]||Number(m[1]);
  return n*(m[2].startsWith('h')?60:1);
 }
+let sectionStop=null;
+function readSectionText(t){
+ if(!engine||!window.SpeechSynthesisUtterance){voiceMessage('Lecture indisponible dans ce navigateur.');return}
+ activeAudio?.close();sectionStop?.();
+ const chunks=speechChunks((t||'').trim().slice(0,72000));if(!chunks.length){voiceMessage('Aucun texte lisible dans cette rubrique.');return}
+ let halted=false;sectionStop=()=>{halted=true;engine.cancel();sectionStop=null};
+ let i=0;
+ function step(){
+  if(halted||i>=chunks.length)return;
+  const u=new SpeechSynthesisUtterance(chunks[i++]);u.lang='fr-FR';u.onend=step;
+  u.onerror=()=>{if(!halted)voiceMessage('La voix ne démarre pas. Touche Écouter la rubrique.')};
+  engine.speak(u)
+ }
+ step();
+}
+function readLocalSection(kind){
+ let el;
+ if(kind==='quiz'){
+  el=document.querySelector('#doseExercise .dose-card p:nth-of-type(2)');
+ }else{
+  el=document.querySelector(kind==='lexique'?'#lexResults':'#modalLayer .modal')||document.querySelector('#reader');
+ }
+ readSectionText(el?.innerText);
+}
+function addSectionReadButton(kind){
+ const modal=document.querySelector('#modalLayer .modal');
+ if(!modal?.querySelector||modal.querySelector('[data-ifsi-section-voice]'))return;
+ const bar=make('div',{style:'display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0'});
+ bar.setAttribute('data-ifsi-section-voice','');
+ const b=make('button',{className:'pill',type:'button'},kind==='quiz'?'Écouter la question':'Écouter la rubrique');
+ const micB=make('button',{className:'pill',type:'button'},'🎙 Commande vocale');
+ const stopB=make('button',{className:'pill',type:'button'},'Arrêter la voix');
+ b.onclick=()=>readLocalSection(kind);micB.onclick=()=>mic.click();stopB.onclick=()=>sectionStop?.();
+ bar.append(b,micB,stopB);modal.prepend(bar);
+}
+const sectionLinks={
+ 'medicaments':'medicaments.html','anatomie':'anatomie/index.html','planning':'planning.html','reperes':'reperes-calculs.html','prelevements':'prelevements-sanguins.html','abreviations':'echelles-abreviations.html'
+};
 function command(value){
  const plain=value.trim().replace(/[?.!]+$/,'');
  const action=normalized(plain);
@@ -357,8 +399,58 @@ function command(value){
  const lex=document.getElementById?.('lexQuery');
  const words=speechWords(plain);
  const isListening=listenPrefix.test(words);
- const unitRequested=findVoiceUnit(plain);
  const duration=timerFrom(words);
+ const formatWanted=/(?:^| )(?:format )?a\s*(?:5|cinq)(?= |$)/.test(words)&&(/\bformat\b|\bfiche|\ben a|\bpasse en|^[a] ?5$/i.test(words)||/^(?:ouvre|ouvrir|affiche) (?:le )?a\s*5$/.test(words))?'A5':
+  /(?:^| )(?:format )?a\s*(?:4|quatre)(?= |$)/.test(words)&&(/\bformat\b|\bcours|\ben a|\bpasse en|^[a] ?4$/i.test(words)||/^(?:ouvre|ouvrir|affiche) (?:le )?a\s*4$/.test(words))?'A4':'';
+ const unitText=formatWanted?plain.replace(/\s+(?:en\s+(?:format\s+)?|format\s+)a\s*(?:4|5|quatre|cinq)(?=\s|$)/ig,''):plain;
+ const explicitUnit=findVoiceUnit(unitText);
+ if(formatWanted&&!isListening&&(!explicitUnit||explicitUnit===formatWanted)){
+  activeAudio?.close();closeModal();
+  document.querySelector(formatWanted==='A5'?'#switchA5':'#switchA4')?.click();
+  voiceMessage('Format '+formatWanted+' affiché.');return;
+ }
+ const drug=plain.match(/^(?:[ée]coute(?:r)?|lis|lire|ouvre|ouvrir|cherche(?:r)?|affiche)\s+(?:(?:la\s+)?fiche(?:\s+(?:du|de|d[’']))?\s+)?(?:le\s+)?m[ée]dicament\s+(.+)$/i);
+ if(drug){
+  const u=new URL('medicaments.html',new URL(location.pathname,location.origin));
+  u.searchParams.set('q',drug[1].trim().slice(0,100));
+  if(isListening)u.searchParams.set('ecouter','1');
+  location.assign(u.href);return;
+ }
+ if(document.getElementById?.('doseExercise')){
+  const q=()=>{
+   document.getElementById('doseNext')?.click();readLocalSection('quiz')
+  };
+  if(/^(?:questionsuivante|suivant|passealaquestionsuivante)$/.test(action)){q();return}
+  if(/^(?:repete|repetelaquestion|lislaquestion|lislequiz|ecoutelaquestion|ecouterlaquestion)$/.test(action)){readLocalSection('quiz');return}
+  const spoken=words.match(/^(?:reponse|je reponds|reponds|ma reponse est)\s+(.+)$/)?.[1];
+  if(spoken){
+   const fragments=spoken.match(/^([0-9]+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)(?:\s+(?:virgule|point)\s+([0-9]+|un|deux|trois|quatre|cinq|six|sept|huit|neuf))?(?=\s|$)/);
+   if(!fragments){voiceMessage('Dis « Réponse », puis le nombre.');return}
+   const numeric=x=>voiceNumbers[x]||({sept:7,huit:8,neuf:9,dix:10})[x]||Number(x);
+   const answer=document.getElementById('doseAnswer');
+   if(answer){answer.value=String(numeric(fragments[1]))+(fragments[2]?'.'+numeric(fragments[2]):'');document.getElementById('doseCheck')?.click();readSectionText(document.getElementById('doseFeedback')?.innerText)}
+   return;
+  }
+  if(/^(corrige|corriger|verifie|verifier)(mareponse|lareponse)?$/.test(action)){document.getElementById('doseCheck')?.click();readSectionText(document.getElementById('doseFeedback')?.innerText);return}
+ }
+ if(/^(?:(?:ouvre|ouvrir|affiche|lance|lancer|lis|lire|ecoute|ecouter)(?:le)?)?(?:mini)?quiz(?:de)?(?:calculs?(?:dedoses?)?)?$/.test(action)){
+  document.querySelector('[data-module="dose"]')?.click();addSectionReadButton('quiz');if(isListening)readLocalSection('quiz');return;
+ }
+ if(/^(?:lis|lire|ecoute|ecouter)(?:le)?lexique$/.test(action)){
+  document.querySelector('[data-module="glossary"]')?.click();addSectionReadButton('lexique');readLocalSection('lexique');return;
+ }
+ if(/^(?:lis|lire|ecoute|ecouter)(?:cette|la|le)(?:rubrique|page|contenu)$/.test(action)){readLocalSection(document.getElementById?.('doseExercise')?'quiz':lex?'lexique':'');return}
+ if(sectionStop){
+  if(/^(?:pause|reprends?|reprendre|continuer?)$/.test(action)){
+   if(action==='pause')engine?.pause?.();else engine?.resume?.();return
+  }
+  if(/^(?:stop|arrete(?:r)?|arrete(?:laudio|lalecture|lecoute))$/.test(action)){sectionStop();return}
+ }
+ for(const [keyword,path] of Object.entries(sectionLinks)){
+  if(isListening&&action.endsWith(keyword)){
+   const u=new URL(path,new URL(location.pathname,location.origin));u.searchParams.set('ecouter','1');location.assign(u.href);return;
+  }
+ }
  if(/^(?:aide|aidedescommandes|commandes|quellescommandes|liste(?:des)?commandes)$/.test(action)){
   showModal('<button id="closeModal" class="pill" type="button">Fermer</button><h2>Commandes vocales</h2><p>'+voiceGuide+'</p><p>Appuie sur le micro avant chaque commande. Si la voix ne démarre pas, touche Lecture.</p>');return;
  }
@@ -368,13 +460,14 @@ function command(value){
   if(lastDefinition){lookupDefinition(lastDefinition,true);return}
   voiceMessage('Dis par exemple « Lis la définition de dyspnée ».');return;
  }
- if(isListening&&unitRequested){
-  const pool=state.records.filter(d=>d.ue===unitRequested&&!d.archived&&kinds.has(d.type));
+ if(isListening&&explicitUnit&&(!formatWanted||explicitUnit!==formatWanted)){
+  const unitRequested=explicitUnit, f=formatWanted||state.bind||'A4';
+  const pool=state.records.filter(d=>d.ue===unitRequested&&!d.archived&&kinds.has(d.type)&&(d.type==='FICHE'?'A5':'A4')===f);
   const recent=pool.filter(x=>x.sem===state.sem);
   const rec=(recent.length?recent:pool).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}))[0];
   if(!rec){voiceMessage('Aucun cours audio trouvé pour l’UE '+unitRequested+'.');return}
   if(duration!==null&&![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
-  open(rec,{autoplay:true,queueUE:rec.sem+'|'+rec.ue,timer:duration});
+  open(rec,{autoplay:true,queueUE:rec.sem+'|'+rec.ue,timer:duration,format:f});
   voiceState.textContent='Écoute de l’UE '+unitRequested+'.';return;
  }
  if(duration!==null){
@@ -401,6 +494,7 @@ function command(value){
   }
  }
  if(isListening){
+  if(formatWanted&&explicitUnit===formatWanted){const type=formatWanted;const selected=currentDoc();open(selected&&(selected.type==='FICHE'?'A5':'A4')===type?selected:null,{autoplay:true,format:type});return}
   const raw=words.replace(listenPrefix,'').replace(/^\s*(?:moi\s+)?(?:le\s+cours(?:\s+(?:sur|de|d))?\s+|la\s+fiche\s+)?/,'').trim();
   if(!raw||/^(?:ce cours|cours|le cours|la lecture|audio|le lecteur|le mode audio|le cours actuel)$/.test(raw)){
    if(activeAudio)activeAudio.run('play');else open(currentDoc(),{autoplay:true});return;
@@ -408,7 +502,7 @@ function command(value){
   const requested=raw.replace(/^(?:l|la|le|les)\s+/,'');
   const sought=normalized(requested);
   if(sought.length>=3){
-   const pool=state.records.filter(d=>!d.archived&&kinds.has(d.type));
+   const pool=state.records.filter(d=>!d.archived&&kinds.has(d.type)&&(!formatWanted||(d.type==='FICHE'?'A5':'A4')===formatWanted));
    const score=r=>[r.topic,r.title].filter(Boolean).reduce((v,t)=>Math.max(v,normalized(t)===sought?100:normalized(t).includes(sought)?50:0),0)+(r.sem===state.sem?1:0);
    const ranked=pool.filter(r=>score(r)>=50).sort((a,b)=>score(b)-score(a));
    if(ranked.length&&(!ranked[1]||score(ranked[0])>score(ranked[1]))){open(ranked[0],{autoplay:true});return}
@@ -455,12 +549,12 @@ function command(value){
   ['reperes','a[href="reperes-calculs.html"]'],['prelevements','a[href="prelevements-sanguins.html"]'],
   ['abreviations','a[href="echelles-abreviations.html"]'],['fiches','[data-module="visual"]']
  ];
- for(const [word,selector] of targets){if(nav.endsWith(word)){const target=document.querySelector(selector);if(target){target.click();voiceState.textContent='Section ouverte.';return}}}
+ for(const [word,selector] of targets){if(nav.endsWith(word)){const target=document.querySelector(selector);if(target){target.click();addSectionReadButton(word);voiceState.textContent='Section ouverte.';return}}}
  const search=plain.match(/^(?:cherche(?:r)?|recherche(?:r)?|trouve(?:-moi)?)\s+(?:le cours (?:sur |de |d[’'])?)?(.+)$/i);
  if(search){const box=document.querySelector('#searchBox');box.value=search[1].trim();box.dispatchEvent(new Event('input',{bubbles:true}));gotopage(1);voiceState.textContent='Résultats affichés dans le sommaire de ce semestre.';return}
- const key=findVoiceUnit(plain);
+ const key=explicitUnit;
  if(!key){voiceMessage('Commande non reconnue. Essaie « Ouvre A un » ou saisis la commande.');return}
- const docs=state.records.filter(d=>d.ue===key&&!d.archived);
+ const docs=state.records.filter(d=>d.ue===key&&!d.archived&&(!formatWanted||(d.type==='FICHE'?'A5':'A4')===formatWanted));
  const d=docs.find(x=>x.sem===state.sem&&kinds.has(x.type))||docs.find(x=>kinds.has(x.type))||docs[0];
  if(!d){voiceMessage('Aucun cours trouvé pour l’UE '+key+'.');return}
  if(document.querySelector('#modalLayer .modal'))closeModal();
@@ -477,7 +571,7 @@ function command(value){
 const typed=make('button',{id:'ifsiVoiceType',className:'pill',type:'button'},'Saisir une commande');
 mic.after(typed);
 typed.onclick=()=>{
- showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Écoute A1, Minuteur une heure, Pause, Lis la définition de dyspnée. Tape « Aide » pour voir les commandes.</p>');
+ showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Écoute A1 en A5, Ouvre le quiz, Ouvre médicament paracétamol, Lis le lexique. Tape « Aide » pour voir les commandes.</p>');
  const form=document.querySelector('#ifsiVoiceForm'),input=document.querySelector('#ifsiVoiceInput');
  form?.addEventListener('submit',e=>{e.preventDefault();const value=input?.value.trim();if(value){closeModal();command(value)}});
  input?.focus();
@@ -521,6 +615,13 @@ mic.onclick=()=>{
 };
 window.addEventListener('pagehide',()=>{if(liveVoice)liveVoice.abort()});
 const incoming=new URLSearchParams(location.search);
+const moduleLayer=document.querySelector('#modalLayer');
+if(moduleLayer){new MutationObserver(()=>{
+ const mod=document.querySelector('#modalLayer .modal');
+ if(mod&&!document.getElementById?.('ifsiAudioPanel')&&!document.querySelector('#ifsiVoiceForm'))addSectionReadButton(document.getElementById?.('doseExercise')?'quiz':document.getElementById?.('lexResults')?'lexique':'');
+ if(!mod)sectionStop?.();
+}).observe(moduleLayer,{childList:true})}
+if(incoming.get('commande')){const initial=incoming.get('commande').slice(0,160);const url=new URL(location.href);url.searchParams.delete('commande');history.replaceState(null,'',url);command(initial)}
 if(incoming.get('mode')==='audio'){
  const selected=state.records.find(r=>r.seed&&r.id===incoming.get('cours')&&kinds.has(r.type));
  if(selected)open(selected);

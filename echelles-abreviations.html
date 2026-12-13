@@ -20,4 +20,4 @@ const cats=[...new Set(sel.map(x=>x[0]))]; const html=cats.map(c=>'<h3>'+esc(c)+
 window.addEventListener('beforeprint',()=>{const originalMode=mode,oldSearch=$('#search').value,oldCat=$('#cat').value;$('#search').value='';$('#cat').value='';mode='scale';render();mode='abbr';render();mode=originalMode;$('#search').value=oldSearch;$('#cat').value=oldCat;});
 window.addEventListener('afterprint',()=>render());
 $('#tabScale').onclick=()=>switchTo('scale');$('#tabAbbr').onclick=()=>switchTo('abbr');$('#search').oninput=render;$('#cat').onchange=render;updateCats();render();
-</script></body></html>
+</script><script defer src="./ecoute-rubriques.js?v=1"></script></body></html>

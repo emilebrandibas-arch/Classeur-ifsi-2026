@@ -480,5 +480,5 @@
 (()=>{const bank=document.getElementById('cours-par-cours');if(!bank)return;const choices=[...bank.querySelectorAll('.format-choice')];choices.forEach(b=>b.addEventListener('click',()=>{bank.dataset.format=b.dataset.format;choices.forEach(x=>{const on=x===b;x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on))})}));const filter=document.getElementById('filter-ue');filter.addEventListener('change',()=>bank.querySelectorAll('.course-card').forEach(c=>c.hidden=filter.value!=='all'&&c.dataset.ue!==filter.value));bank.querySelectorAll('.print-actions button').forEach(b=>b.addEventListener('click',()=>{const card=b.closest('.course-card');document.body.classList.add('printing',b.dataset.print==='a5'?'print-a5':'print-a4');card.dataset.printTarget='true';window.print();setTimeout(()=>{document.body.classList.remove('printing','print-a4','print-a5');delete card.dataset.printTarget},500)}));})();
 </script>
 
-</body>
+<script defer src="./ecoute-rubriques.js?v=1"></script></body>
 </html>
