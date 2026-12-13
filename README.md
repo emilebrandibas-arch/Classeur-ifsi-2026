@@ -76,3 +76,9 @@ L’inventaire des semaines 45–46 et des nouveaux supports B1, B2, B3, C1, C2 
 ## UE E3 — TD Évolution des représentations (12 novembre 2026)
 
 Le [TD E3 A4 en deux pages](https://drive.google.com/file/d/1KURCmLVJop6e3XjYrAYixreNgJfcH6b0/view) est classé dans Google Drive (Semestre 1 / UE E3) et référencé dans l'index du classeur. Voir le [sommaire UE E3](sommaires/UE_E3_S1_2026.md) et le [lexique E3](lexiques/UE_E3_Representations_Posture_ESI.md). Le document a été préparé à partir des consignes fournies, sans accès ressource du cours direct. Le fichier Drive n'est pas diffusé publiquement : l'accès à son PDF dépend des permissions Google Drive.
+
+### Révisions et médicaments
+
+- Lexique étendu : 1 386 entrées, dont une rubrique de terminologie médicale.
+- Auto-évaluations par thème : note sur 20 et corrections seulement en fin de série.
+- Répertoire : le rouge signale les nouveaux droits de prescription IDE sous les conditions du texte officiel. Pour la posologie, consulter la rubrique 4.2 du RCP de la présentation exacte.
