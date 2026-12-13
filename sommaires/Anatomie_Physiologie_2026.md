@@ -1,6 +1,6 @@
 # Anatomie et physiologie — 15 appareils et systèmes du corps humain
 
-**Rubrique transversale UE B1, S1 — fiches pédagogiques créées le 26 octobre 2026.** Ces fiches ne constituent pas 15 CM officiels Moodle. Elles complètent les enseignements d'anatomie et de physiologie.
+**Rubrique transversale UE B1, S1 — fiches pédagogiques créées le 26 octobre 2026.** Ces fiches ne constituent pas 15 CM officiels ressource du cours. Elles complètent les enseignements d'anatomie et de physiologie.
 
 ## Fichiers imprimables
 
@@ -12,12 +12,12 @@
 
 
 ## Capsule UE B1 — Appareil cardiovasculaire (Dr Dandrea)
-- Reçue par mail de Mme Béal le 28/10/2026 ; synthèse corrigée du cours envoyé par WeTransfer, non déposé sur Moodle.
-- [Cours A4 — 6 pages](../documents/UE_B1_Capsule_Dr_Dandrea_Cardiovasculaire_Cours_A4_2026-10-28.pdf) · [Fiche A5 paysage recto-verso — 2 pages](../documents/UE_B1_Capsule_Dr_Dandrea_Cardiovasculaire_Fiche_A5_RV_2026-10-28.pdf) · [Lexique](../lexiques/UE_B1_Cardiovasculaire_2026.md).
+- Reçue par mail de Mme Béal le 28/10/2026 ; synthèse corrigée du cours envoyé par WeTransfer, non déposé sur ressource du cours.
+- [Cours A4 — 6 pages](../documents/UE_B1_Cardiovasculaire_Cours_A4.pdf) · [Fiche A5 paysage recto-verso — 2 pages](../documents/UE_B1_Cardiovasculaire_Fiche_A5_RV.pdf) · [Lexique](../lexiques/UE_B1_Cardiovasculaire_2026.md).
 - Capsule distincte de l'atlas : numéro de CM non communiqué.
 
 ## Capsule UE B1 — Système tégumentaire (28 octobre 2026)
-- [Cours A4 illustré — 6 pages](../documents/UE_B1_Capsule_03_Appareil_Tegumentaire_Cours_A4_2026-10-28.pdf) · [Fiche A5 paysage recto-verso — 2 pages](../documents/UE_B1_Capsule_03_Appareil_Tegumentaire_Fiches_A5_RV_2026-10-28.pdf).
+- [Cours A4 illustré — 6 pages](../documents/UE_B1_Appareil_Tegumentaire_Cours_A4.pdf) · [Fiche A5 paysage recto-verso — 2 pages](../documents/UE_B1_Appareil_Tegumentaire_Fiches_A5_RV.pdf).
 - Anatomie, cellules, annexes, thermorégulation, brûlures, surveillance et rôle IDE ; capsule distincte de la planche 08 de l'atlas.
 - [Lexique spécialisé](../lexiques/UE_B1_Cellulaire_Tegumentaire_Fragilite_2026.md).
 

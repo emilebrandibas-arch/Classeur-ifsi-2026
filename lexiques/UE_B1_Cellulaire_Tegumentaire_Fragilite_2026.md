@@ -1,6 +1,6 @@
 # Lexique UE B1 — Biologie cellulaire, tégumentaire et fragilité
 Mise à jour : **28 octobre 2026** · UE B1 · complément capsule 03, anatomie et brûlures.
-Définitions de révision classées par ordre alphabétique. À confronter aux supports originaux Moodle.
+Définitions de révision classées par ordre alphabétique. À confronter aux supports originaux ressource du cours.
 
 
 - **ABCDE du mélanome** — Repères d'alerte pour une lésion pigmentée : Asymétrie, Bords, Couleur, Diamètre et Évolution ; ce n'est pas un diagnostic.

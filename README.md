@@ -38,13 +38,13 @@ Trois PDF A4 ajoutés et classés : hématologie (4 p.), hémostase (4 p.), biol
 
 ## Mise à jour UE B3 du 21 octobre 2026
 
-Ajout du cours A4 et des fiches A5 « Examens biologiques et prélèvements : bonnes pratiques infirmières », avec schémas légendés. Lexique général enrichi à 924 termes, lexique UE B3 actualisé à 71 termes et sommaire B3 complété. Le numéro de CM n’est pas précisé sur Moodle. Le support Moodle PPTX n’ayant pas pu être extrait, les PDF sont une synthèse autonome à vérifier avec les consignes du laboratoire et le cours.
+Ajout du cours A4 et des fiches A5 « Examens biologiques et prélèvements : bonnes pratiques infirmières », avec schémas légendés. Lexique général enrichi à 924 termes, lexique UE B3 actualisé à 71 termes et sommaire B3 complété. Le numéro de CM n’est pas précisé sur ressource du cours. Le support ressource du cours PPTX n’ayant pas pu être extrait, les PDF sont une synthèse autonome à vérifier avec les consignes du laboratoire et le cours.
 
 ## Publication et mise à jour
 
 - La version partagée repose sur `index.html`, `modules.js`, `planning.html` et les PDF du dossier `documents/`.
 - GitHub Pages publie automatiquement chaque changement de la branche `main` avec `.github/workflows/pages.yml`.
-- Le dossier de référence Google Drive « Classeur IFSI 2026–2029 — fiches Moodle A4-A5 » est comparé au dépôt par une tâche ChatGPT programmée. Cette tâche est **distincte** de GitHub Actions. La comparaison n'est pas une synchronisation instantanée ; elle dépend de l'exécution et des autorisations des connecteurs.
+- Le dossier de référence Google Drive « Classeur IFSI 2026–2029 — fiches ressource du cours A4-A5 » est comparé au dépôt par une tâche ChatGPT programmée. Cette tâche est **distincte** de GitHub Actions. La comparaison n'est pas une synchronisation instantanée ; elle dépend de l'exécution et des autorisations des connecteurs.
 - Les boutons « Ajouter », « Modifier », « Archiver » du site stockent des changements **locaux au navigateur**. Ils ne publient pas ces changements sur GitHub ni chez les autres lecteurs. Pour modifier le classeur partagé, publier le PDF dans ce dépôt et mettre à jour la liste des documents dans `index.html`.
 - Éviter les doublons : les PDF Drive sont stockés sous `documents/<id-fichier-drive>.pdf` ; ne pas ajouter de retranscriptions brutes.
 - Une fois la publication terminée, les personnes ayant conservé le lien peuvent charger la nouvelle version. En cas de cache du navigateur, recharger la page.
@@ -65,14 +65,14 @@ Ces ajouts sont des définitions pédagogiques et n'introduisent aucune retransc
 
 ## Capsule tégumentaire — 28 octobre 2026
 
-- [Cours UE B1 A4 illustré (6 pages)](documents/UE_B1_Capsule_03_Appareil_Tegumentaire_Cours_A4_2026-10-28.pdf) et [fiches de révision A5 paysage recto-verso (2 pages)](documents/UE_B1_Capsule_03_Appareil_Tegumentaire_Fiches_A5_RV_2026-10-28.pdf).
+- [Cours UE B1 A4 illustré (6 pages)](documents/UE_B1_Appareil_Tegumentaire_Cours_A4.pdf) et [fiches de révision A5 paysage recto-verso (2 pages)](documents/UE_B1_Appareil_Tegumentaire_Fiches_A5_RV.pdf).
 - Remplacement des deux anciennes synthèses provisoires tégumentaires dans l'index du classeur. Sources : capsule reçue, Ameli, Croix-Rouge française. Les lexiques UE B1, UE B3 et général, ainsi que les sommaires sont actualisés.
 - PDF consultables directement depuis GitHub Pages sans authentification Google Drive.
 
-## Suivi Moodle et planning — 5 novembre 2026
+## Suivi ressource du cours et planning — 5 novembre 2026
 
-L’inventaire des semaines 45–46 et des nouveaux supports B1, B2, B3, C1, C2 et E3 est consigné dans le [suivi Moodle du 5 novembre](sommaires/Suivi_Moodle_2026-11-05.md). Les cours A4/A5 déjà classés restent en place ; les nouvelles ressources sont marquées à comparer avant intégration pour éviter les doublons.
+L’inventaire des semaines 45–46 et des nouveaux supports B1, B2, B3, C1, C2 et E3 est consigné dans le [suivi ressource du cours du 5 novembre](sommaires/Suivi.md). Les cours A4/A5 déjà classés restent en place ; les nouvelles ressources sont marquées à comparer avant intégration pour éviter les doublons.
 
 ## UE E3 — TD Évolution des représentations (12 novembre 2026)
 
-Le [TD E3 A4 en deux pages](https://drive.google.com/file/d/1KURCmLVJop6e3XjYrAYixreNgJfcH6b0/view) est classé dans Google Drive (Semestre 1 / UE E3) et référencé dans l'index du classeur. Voir le [sommaire UE E3](sommaires/UE_E3_S1_2026.md) et le [lexique E3](lexiques/UE_E3_Representations_Posture_ESI_2026-11-12.md). Le document a été préparé à partir des consignes fournies, sans accès Moodle direct. Le fichier Drive n'est pas diffusé publiquement : l'accès à son PDF dépend des permissions Google Drive.
+Le [TD E3 A4 en deux pages](https://drive.google.com/file/d/1KURCmLVJop6e3XjYrAYixreNgJfcH6b0/view) est classé dans Google Drive (Semestre 1 / UE E3) et référencé dans l'index du classeur. Voir le [sommaire UE E3](sommaires/UE_E3_S1_2026.md) et le [lexique E3](lexiques/UE_E3_Representations_Posture_ESI.md). Le document a été préparé à partir des consignes fournies, sans accès ressource du cours direct. Le fichier Drive n'est pas diffusé publiquement : l'accès à son PDF dépend des permissions Google Drive.

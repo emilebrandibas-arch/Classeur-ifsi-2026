@@ -45,4 +45,4 @@
 
 ## PDF publics
 
-- [Cours A4](../documents/UE_B1_Capsule_Dr_Dandrea_Cardiovasculaire_Cours_A4_2026-10-28.pdf) · [Fiche A5 recto-verso](../documents/UE_B1_Capsule_Dr_Dandrea_Cardiovasculaire_Fiche_A5_RV_2026-10-28.pdf).
+- [Cours A4](../documents/UE_B1_Cardiovasculaire_Cours_A4.pdf) · [Fiche A5 recto-verso](../documents/UE_B1_Cardiovasculaire_Fiche_A5_RV.pdf).
