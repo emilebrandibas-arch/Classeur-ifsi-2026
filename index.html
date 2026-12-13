@@ -133,10 +133,12 @@ async function copy(record,announce){
  if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(url);announce('Lien copié.');return}catch{}}
  window.prompt('Copie ce lien :',url);
 }
-function open(preferred){
+let activeAudio=null;
+function open(preferred,opts={}){
  const records=state.records.filter(r=>!r.archived&&kinds.has(r.type));
  if(!records.length){toast('Aucun cours disponible.');return}
  if(!engine||!window.SpeechSynthesisUtterance){toast('La lecture vocale est indisponible ici. Essaie dans Chrome ou Safari.');return}
+ activeAudio?.close();
  const groups=[...new Set(records.map(r=>r.sem+'|'+r.ue))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
  const sheet=make('section');sheet.style.cssText='display:grid;gap:12px;padding:4px 0;font-size:1rem';sheet.setAttribute('aria-label','Lecteur audio');
  const heading=make('h2',{},'Écouter un cours');heading.style.margin='0';
@@ -153,21 +155,24 @@ function open(preferred){
  const modalMic=button('🎙 Commande vocale');
  modalMic.onclick=()=>document.querySelector('#ifsiVoiceOpen')?.click();
  const controls=make('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
- controls.append(play,pause,reset,read,share,modalMic);
+ const guide=button('Aide des commandes');guide.onclick=()=>audioVoiceHelp(alert);
+ controls.append(play,pause,reset,read,share,modalMic,guide);
  const status=make('p',{style:'margin:0;color:#435d66;min-height:1.55em'});status.setAttribute('role','status');
  const alert=t=>{status.textContent=t};
  sheet.append(heading,help,field('Semestre et UE',unit),field('Cours',course),field('Vitesse',rate),field('Minuteur sommeil',timer),controls,status);
  showModal('<button id="closeModal" class="pill" type="button" aria-label="Fermer le lecteur">Fermer</button><div id="ifsiAudioMount"></div>');
  const layer=document.querySelector('#modalLayer'),mount=document.querySelector('#ifsiAudioMount');mount.append(sheet);
- let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0;
+ let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
  const memo=new Map();
  function buttons(){play.disabled=speaking||loading||!picked;pause.disabled=!speaking&&!loading;share.disabled=!picked?.seed;read.disabled=!picked}
  function timerStop(){clearTimeout(sleepId);sleepId=0;deadline=0}
  function stop({keepSleep=false}={}){serial++;speaking=false;loading=false;engine.cancel();if(!keepSleep)timerStop();buttons()}
- const observer=new MutationObserver(()=>{if(!layer.contains(sheet)){stop();observer.disconnect()}});
+ const api={close(){observer.disconnect();stop();if(activeAudio===api)activeAudio=null;}};
+ activeAudio=api;
+ const observer=new MutationObserver(()=>{if(!layer.contains(sheet))api.close()});
  observer.observe(layer,{childList:true});
  sheet.addEventListener('ifsi-voice-nav',e=>{
-  if(e.detail==='fermer'){stop();closeModal();return}
+  if(e.detail==='fermer'){api.close();closeModal();return}
   if(e.detail==='retour'){
    const resume=speaking;stop({keepSleep:resume});cursor=Math.max(0,cursor-1);
    if(resume&&parts.length){speaking=true;buttons();say(++serial)}else alert('Passage précédent sélectionné.');
@@ -216,7 +221,8 @@ function open(preferred){
   const from=ordered.findIndex(r=>r.id===picked?.id);
   for(const next of ordered.slice(from+1)){
    if(id!==serial||!speaking)return;
-   if(Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
+   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
+   if(!deadline&&queueUE&&next.sem+'|'+next.ue!==queueUE){stop();alert('Fin de l’UE '+queueUE.split('|')[1]+'.');return}
    picked=next;unit.value=next.sem+'|'+next.ue;
    course.replaceChildren(...ordered.filter(r=>r.sem+'|'+r.ue===unit.value).map(r=>new Option(r.title,r.id)));
    course.value=next.id;cursor=0;parts=[];buttons();
@@ -232,16 +238,18 @@ function open(preferred){
  function say(id){
   if(id!==serial||!speaking)return;
   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
-  if(cursor>=parts.length){if(deadline){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
+  if(cursor>=parts.length){if(deadline||queueUE){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
   const u=new SpeechSynthesisUtterance(parts[cursor]);u.lang='fr-FR';u.rate=Number(rate.value);
   const voices=engine.getVoices();const v=voices.find(x=>x.localService&&x.lang.toLowerCase().startsWith('fr'))||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;
   const remaining=deadline?' · arrêt dans '+Math.max(1,Math.ceil((deadline-Date.now())/60000))+' min':'';
   alert('UE '+picked.ue+' · en écoute · passage '+(cursor+1)+' sur '+parts.length+remaining);
+  u.onstart=()=>{spokenRetries=0};
   u.onend=()=>{if(id===serial&&speaking){cursor++;say(id)}};
-  u.onerror=()=>{if(id===serial){stop();alert('La voix n’a pas démarré. Essaie depuis Chrome ou Safari avec une voix française activée.')}};
-  engine.speak(u)
+  const blocked=()=>{if(id===serial){stop();alert(spokenRetries++===0?'Texte prêt. Si la voix ne démarre pas, touche Lecture.':'Voix indisponible sur cet appareil. Vérifie la voix française de ton navigateur.')}};
+  u.onerror=blocked;
+  try{engine.speak(u)}catch{blocked()}
  }
- play.onclick=async()=>{
+ async function start(auto=false){
   if(loading||speaking||!picked)return;
   const r=picked,id=++serial;
   if(parts.length){speaking=true;buttons();if(!deadline)sleep();say(id);return}
@@ -251,10 +259,11 @@ function open(preferred){
    if(id!==serial)return;
    if(!fresh.length)throw new Error('Aucun passage audio disponible pour ce cours.');
    parts=fresh;memo.set(r.id,fresh);loading=false;buttons();
-   // Second explicit tap works on phones that require a fresh touch after PDF extraction.
-   alert('Cours prêt. Appuie sur Lecture pour lancer la voix.');
-  }catch(e){if(id===serial){stop();alert(e.message||'Impossible de préparer ce cours.')}}
- };
+   if(auto){speaking=true;buttons();if(!deadline)sleep();say(id)}
+   else alert('Cours prêt. Appuie sur Lecture pour lancer la voix.');
+  }catch(e){if(id===serial){if(auto&&queueUE){loading=false;speaking=true;if(!deadline)sleep();void nextInQueue(id)}else{stop();alert(e.message||'Impossible de préparer ce cours.')}}}
+ }
+ play.onclick=()=>start();
  pause.onclick=()=>{stop({keepSleep:true});alert('En pause. Le passage en cours reprendra au début.')};
  reset.onclick=()=>{stop();cursor=0;alert('Retour au début. Appuie sur Lecture.')};
  unit.onchange=()=>options();course.onchange=choose;
@@ -263,6 +272,20 @@ function open(preferred){
  read.onclick=()=>{if(!picked)return;const r=picked;stop();closeModal();state.sem=r.sem;state.bind='A4';state.search='';document.querySelector('#searchBox').value='';state.at=0;persist();refresh();jumpDoc(r.id)};
  if(preferred&&records.some(r=>r.id===preferred.id))unit.value=preferred.sem+'|'+preferred.ue;else if(groups.some(g=>g.startsWith(state.sem+'|')))unit.value=groups.find(g=>g.startsWith(state.sem+'|'));
  options(preferred?.id);unit.focus();
+ api.run=(kind,val)=>{
+  if(kind==='play'){void start(true);return}
+  if(kind==='pause'){pause.onclick();return}
+  if(kind==='stop'){stop();cursor=0;alert('Lecture arrêtée.');return}
+  if(kind==='restart'){stop();cursor=0;void start(true);return}
+  if(kind==='timer'){timer.value=String(val);timer.onchange();if(!speaking)alert(val?'Minuteur réglé sur '+val+' min. Lance la lecture quand tu veux.':'Minuteur désactivé.');return}
+  if(kind==='rate'){rate.value=val;if(speaking){stop({keepSleep:true});void start(true)}alert('Vitesse '+Number(val).toLocaleString('fr-FR')+'×.');return}
+  if(kind==='course'){const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
+  if(kind==='read'){read.onclick();return}
+  if(kind==='share'){share.onclick();return}
+ };
+ if(opts.timer){timer.value=String(opts.timer)}
+ if(opts.autoplay)void start(true);
+ return api;
 }
 const actions=document.querySelector('.top-actions');
 if(!actions)return;
@@ -276,7 +299,8 @@ const mic=make('button',{id:'ifsiVoiceOpen',className:'pill',type:'button',title
 const voiceState=make('span',{id:'ifsiVoiceStatus',className:'smalls'});voiceState.setAttribute('role','status');
 actions.prepend(mic,voiceState);
 let lastDefinition='';
-function lookupDefinition(term){
+function lookupDefinition(term,speak=false){
+ activeAudio?.close();
  const trigger=document.querySelector('[data-module="glossary"]');
  trigger?.click();
  const field=document.querySelector('#lexQuery');
@@ -293,6 +317,7 @@ function lookupDefinition(term){
    const b=make('button',{className:'pill main',type:'button'},'Écouter la définition');
    b.onclick=()=>{engine.cancel();const u=new SpeechSynthesisUtterance(exact.term+'. '+exact.definition);u.lang='fr-FR';engine.speak(u)};
    field.closest('label')?.after(b);
+   if(speak){try{b.onclick()}catch{voiceMessage('Définition ouverte. Touche Écouter la définition.')}}
   }
   return
  }
@@ -313,11 +338,88 @@ function findVoiceUnit(value){
  return voiceUnit(value)||Object.entries(UE_NAMES).find(([,title])=>normalized(value).endsWith(normalized(title)))?.[0]||'';
 }
 function voiceMessage(message){voiceState.textContent=message;toast(message)}
+const voiceGuide='Ouvre A un · Écoute B deux · Lis le cours sur l’hémostase · Pause · Reprends · Cours suivant · Plus lentement · Minuteur une heure · Ouvre le semestre deux · Lis la définition de dyspnée.';
+function audioVoiceHelp(display=voiceMessage){display(voiceGuide)}
+const speechWords=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const listenPrefix=/^(?:ecoute(?:r)?|lis|lire|mets|mettre|lance(?:r)?|demarre(?:r)?)(?:\s|$)/;
+function timerFrom(words){
+ if(!/\b(?:minuteur|pendant|arret dans|arrete dans)\b/.test(words))return null;
+ if(/\b(?:desactive(?:r)?|annule(?:r)?|sans|eteins|arrete)\s+(?:le\s+)?minuteur\b/.test(words))return 0;
+ const m=words.match(/\b([0-9]+|un|une|deux|trois|dix|vingt|trente|quarante cinq|soixante|cent vingt|cent quatre vingts?)\s*(h|heures?|min|minutes?)\b/);
+ if(!m)return null;
+ const n=voiceNumbers[m[1]]||{dix:10,vingt:20,trente:30,'quarante cinq':45,soixante:60,'cent vingt':120,'cent quatre vingt':180,'cent quatre vingts':180}[m[1]]||Number(m[1]);
+ return n*(m[2].startsWith('h')?60:1);
+}
 function command(value){
  const plain=value.trim().replace(/[?.!]+$/,'');
  const action=normalized(plain);
  const panel=document.getElementById?.('ifsiAudioPanel');
  const lex=document.getElementById?.('lexQuery');
+ const words=speechWords(plain);
+ const isListening=listenPrefix.test(words);
+ const unitRequested=findVoiceUnit(plain);
+ const duration=timerFrom(words);
+ if(/^(?:aide|aidedescommandes|commandes|quellescommandes|liste(?:des)?commandes)$/.test(action)){
+  showModal('<button id="closeModal" class="pill" type="button">Fermer</button><h2>Commandes vocales</h2><p>'+voiceGuide+'</p><p>Appuie sur le micro avant chaque commande. Si la voix ne démarre pas, touche Lecture.</p>');return;
+ }
+ if(isListening&&/\bdefinition\b/.test(words)){
+  const term=plain.replace(/^(?:[ée]coute(?:r)?|lis|lire|lance(?:r)?)\s+(?:la\s+)?d[ée]finition(?:\s+(?:de la |du |des |de |d[’']|de l[’']))?\s*/i,'').trim();
+  if(term!==plain&&term){lookupDefinition(term,true);return}
+  if(lastDefinition){lookupDefinition(lastDefinition,true);return}
+  voiceMessage('Dis par exemple « Lis la définition de dyspnée ».');return;
+ }
+ if(isListening&&unitRequested){
+  const pool=state.records.filter(d=>d.ue===unitRequested&&!d.archived&&kinds.has(d.type));
+  const recent=pool.filter(x=>x.sem===state.sem);
+  const rec=(recent.length?recent:pool).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}))[0];
+  if(!rec){voiceMessage('Aucun cours audio trouvé pour l’UE '+unitRequested+'.');return}
+  if(duration!==null&&![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
+  open(rec,{autoplay:true,queueUE:rec.sem+'|'+rec.ue,timer:duration});
+  voiceState.textContent='Écoute de l’UE '+unitRequested+'.';return;
+ }
+ if(duration!==null){
+  if(![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
+  const audio=activeAudio||open(currentDoc());audio?.run('timer',duration);return;
+ }
+ const audioActions=[
+  [/^(?:pause|met(?:s|tre)enpause|pause(?:lecoute|lalecture|laudio)|attends)$/, 'pause'],
+  [/^(?:reprends?|reprendre|reprendslalecture|continuer?|continuelalecture|lecture|joue|relance(?:lalecture)?)$/, 'play'],
+  [/^(?:stop|arrete(?:r)?|arrete(?:laudio|lalecture|lecoute)|stop(?:laudio|lalecture))$/, 'stop'],
+  [/^(?:recommence(?:r)?|recommencele(?:cours|passage)|retouraudebut|audebut|reprendreenpartantdudebut)$/, 'restart'],
+  [/^(?:pluslentement|ralentis(?:sement)?|ralentir)$/, 'rate','0.85'],
+  [/^(?:plusvite|plusrapidement|accelere(?:r)?)$/, 'rate','1.15'],
+  [/^(?:vitessenormale|vitesseun|vitessestandard)$/, 'rate','1'],
+  [/^(?:cours(?:suivant|dapres)|passeraucourssuivant|passeaucourssuivant)$/, 'course',1],
+  [/^(?:coursprecedent|retouraucoursprecedent)$/, 'course',-1],
+  [/^(?:voirdansleclasseur|affichelecours|ouvrelecoursactuel)$/, 'read'],
+  [/^(?:copie(?:r)?lelienducours|partage(?:r)?lecours)$/, 'share']
+ ];
+ for(const [rx,op,arg] of audioActions){
+  if(rx.test(action)){
+   if(!activeAudio&&['pause','stop','course','read','share'].includes(op)){voiceMessage('Ouvre d’abord le lecteur avec « Écoute A un ».');return}
+   const audio=activeAudio||open(currentDoc());audio?.run(op,arg);return;
+  }
+ }
+ if(isListening){
+  const raw=words.replace(listenPrefix,'').replace(/^\s*(?:moi\s+)?(?:le\s+cours(?:\s+(?:sur|de|d))?\s+|la\s+fiche\s+)?/,'').trim();
+  if(!raw||/^(?:ce cours|cours|le cours|la lecture|audio|le lecteur|le mode audio|le cours actuel)$/.test(raw)){
+   if(activeAudio)activeAudio.run('play');else open(currentDoc(),{autoplay:true});return;
+  }
+  const requested=raw.replace(/^(?:l|la|le|les)\s+/,'');
+  const sought=normalized(requested);
+  if(sought.length>=3){
+   const pool=state.records.filter(d=>!d.archived&&kinds.has(d.type));
+   const score=r=>[r.topic,r.title].filter(Boolean).reduce((v,t)=>Math.max(v,normalized(t)===sought?100:normalized(t).includes(sought)?50:0),0)+(r.sem===state.sem?1:0);
+   const ranked=pool.filter(r=>score(r)>=50).sort((a,b)=>score(b)-score(a));
+   if(ranked.length&&(!ranked[1]||score(ranked[0])>score(ranked[1]))){open(ranked[0],{autoplay:true});return}
+   if(ranked.length){const box=document.querySelector('#searchBox');if(activeAudio){activeAudio.close();closeModal()}state.sem=ranked[0].sem;state.bind='A4';box.value=requested;box.dispatchEvent(new Event('input',{bubbles:true}));gotopage(1);voiceMessage('Plusieurs cours correspondent. Choisis le titre dans le sommaire.');return}
+  }
+ }
+ const semester=words.match(/^(?:(?:ouvre|ouvrir|va au|affiche)\s+(?:le\s+)?)?(?:semestre|s)\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)$/);
+ if(semester){const s='S'+String(voiceNumbers[semester[1]]||semester[1]);activeAudio?.close();closeModal();state.sem=s;state.at=0;state.search='';document.querySelector('#searchBox').value='';persist();refresh();voiceMessage('Semestre '+s.slice(1)+' ouvert.');return}
+ if(/^(?:ouvre|ouvrir|affiche|vaau)?(?:le)?sommaire$/.test(action)){activeAudio?.close();closeModal();gotopage(1);voiceMessage('Sommaire ouvert.');return;}
+ if(/^(?:copie|copier|partage|partager)(?:le)?lien(?:partage|duclasseur)?$/.test(action)){void copy(null,voiceMessage);return;}
+
  if(/^(?:definition(?:suivante|precedente)|changerdedefinition|changededefinition|autredefinition)$/.test(action)){
   const all=[...(Array.isArray(window.IFSI_LEXICON)?window.IFSI_LEXICON:[])].sort((a,b)=>a.term.localeCompare(b.term,'fr'));
   if(!all.length){voiceState.textContent='Aucune définition disponible.';return}
@@ -328,13 +430,14 @@ function command(value){
  }
  if(/^(?:retour|enarriere|precedent|pageprecedente|revenir|passer|passe|suivant|pagesuivante|fermer|ferme|fermelafenetre|fermerlelecteur)$/.test(action)){
   const nav=/^ferm/.test(action)?'fermer':/^(?:pass|suiv|pagesuiv)/.test(action)?'passer':'retour';
-  if(panel){panel.dispatchEvent(new CustomEvent('ifsi-voice-nav',{detail:nav}));voiceState.textContent='Commande appliquée.';return}
+  if(panel&&!/(?:page)/.test(action)){panel.dispatchEvent(new CustomEvent('ifsi-voice-nav',{detail:nav}));voiceState.textContent='Commande appliquée.';return}
   if(nav==='fermer'){
    if(document.querySelector('#modalLayer .modal')){engine?.cancel();closeModal();voiceState.textContent='Fenêtre fermée.'}
    else voiceState.textContent='Aucune fenêtre ouverte.';
    return;
   }
-  if(lex){command(nav==='passer'?'définition suivante':'définition précédente');return}
+  if(lex&&!action.startsWith('page')){command(nav==='passer'?'définition suivante':'définition précédente');return}
+  if(panel&&action.startsWith('page')){activeAudio?.close();closeModal()}
   gotopage(state.at+(nav==='passer'?1:-1),nav==='passer'?'next':'prev');voiceState.textContent='Navigation dans le classeur.';return;
  }
  if(/^(?:ouvre|ouvrir|lance|lancer)(?:le)?(?:mode)?(?:audio|lecteur|lecteuraudio)$/.test(action)){open(currentDoc());return}
@@ -374,7 +477,7 @@ function command(value){
 const typed=make('button',{id:'ifsiVoiceType',className:'pill',type:'button'},'Saisir une commande');
 mic.after(typed);
 typed.onclick=()=>{
- showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Ouvre A1, Définition de dyspnée, Ouvrir le lexique.</p>');
+ showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Écoute A1, Minuteur une heure, Pause, Lis la définition de dyspnée. Tape « Aide » pour voir les commandes.</p>');
  const form=document.querySelector('#ifsiVoiceForm'),input=document.querySelector('#ifsiVoiceInput');
  form?.addEventListener('submit',e=>{e.preventDefault();const value=input?.value.trim();if(value){closeModal();command(value)}});
  input?.focus();
@@ -395,8 +498,9 @@ mic.onclick=()=>{
   if(!variants.length){voiceMessage('Aucune commande entendue. Réessaie ou saisis la commande.');return}
   const top=variants[0];
   const candidates=variants.filter(x=>findVoiceUnit(x)&&state.records.some(d=>d.ue===findVoiceUnit(x)&&!d.archived));
-  const wantsUnit=/\b(?:u[ .-]*e|unite|ue[a-e])\b/i.test(top.normalize('NFD').replace(/[\u0300-\u036f]/g,''))||/^(?:ouvrir|ouvre|afficher|affiche|aller|va)\b/i.test(top);
-  const choice=wantsUnit&&!/d[ée]finition/i.test(top)&&!/(?:lexique|planning|m[ée]dicaments|audio|lecteur|anatomie|juridique|quiz|rep[èe]res|pr[ée]l[èe]vements|abr[ée]viations|fiches)\s*[.!?]*$/i.test(top)?candidates[0]||top:top;
+  const wantsUnit=listenPrefix.test(speechWords(top))||/\b(?:u[ .-]*e|unite|ue[a-e])\b/i.test(top.normalize('NFD').replace(/[\u0300-\u036f]/g,''))||/^(?:ouvrir|ouvre|afficher|affiche|aller|va)\b/i.test(top);
+  const chosen=wantsUnit&&!/d[ée]finition/i.test(top)&&!/(?:lexique|planning|m[ée]dicaments|audio|lecteur|anatomie|juridique|quiz|rep[èe]res|pr[ée]l[èe]vements|abr[ée]viations|fiches)\s*[.!?]*$/i.test(top)?candidates[0]||top:top;
+  const choice=listenPrefix.test(speechWords(top))&&chosen!==top&&!listenPrefix.test(speechWords(chosen))?'Écoute '+findVoiceUnit(chosen):chosen;
   command(choice);
  };
  recognition.onerror=e=>{
@@ -411,7 +515,7 @@ mic.onclick=()=>{
   voiceMessage(msg[e.error]||'Commande non reconnue. Réessaie ou saisis la commande.');clear()
  };
  recognition.onend=()=>{if(voiceState.textContent.startsWith('Parle'))voiceMessage('Aucune commande entendue. Réessaie ou saisis la commande.');clear()};
- recognition.onstart=()=>{voiceState.textContent='Parle maintenant : « Ouvre A un ».'};
+ recognition.onstart=()=>{voiceState.textContent='Parle maintenant : « Écoute A un », « Pause » ou « Aide ».'};
  try{recognition.start();mic.textContent='Arrêter le micro';voiceState.textContent='Parle après l’activation du micro.';expiry=setTimeout(()=>recognition.abort(),12000)}
  catch{clear();voiceMessage('Impossible de démarrer le micro. Tu peux saisir la commande.')}
 };
