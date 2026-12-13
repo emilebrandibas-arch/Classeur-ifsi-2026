@@ -298,6 +298,21 @@ function lookupDefinition(term){
  }
  voiceState.textContent='Recherche dans le lexique : '+term+'.';
 }
+const voiceNumbers={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6};
+function voiceUnit(value){
+ const plain=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const m=plain.match(/(?:^|\s)(a|be|b|ce|c|de|d|e)\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)(?=\s|$)/)
+  ||plain.match(/(?:^|\s)(?:ue|u e|eu|euh|u h e)([a-e])\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)(?=\s|$)/)
+  ||plain.match(/(?:^|\s)(?:ue|u e|eu|euh|unite(?: d enseignement)?)\s+(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)$/);
+ if(!m)return '';
+ if(!m[2])return 'A'+String(voiceNumbers[m[1]]||m[1]);
+ return m[1][0].toUpperCase()+String(voiceNumbers[m[2]]||m[2]);
+}
+function findVoiceUnit(value){
+ if(/^(?:cherche(?:r)?|recherche(?:r)?|trouve(?:z)?)(?:\s|$)/i.test(value.trim()))return '';
+ return voiceUnit(value)||Object.entries(UE_NAMES).find(([,title])=>normalized(value).endsWith(normalized(title)))?.[0]||'';
+}
+function voiceMessage(message){voiceState.textContent=message;toast(message)}
 function command(value){
  const plain=value.trim().replace(/[?.!]+$/,'');
  const action=normalized(plain);
@@ -340,31 +355,65 @@ function command(value){
  for(const [word,selector] of targets){if(nav.endsWith(word)){const target=document.querySelector(selector);if(target){target.click();voiceState.textContent='Section ouverte.';return}}}
  const search=plain.match(/^(?:cherche(?:r)?|recherche(?:r)?|trouve(?:-moi)?)\s+(?:le cours (?:sur |de |d[’'])?)?(.+)$/i);
  if(search){const box=document.querySelector('#searchBox');box.value=search[1].trim();box.dispatchEvent(new Event('input',{bubbles:true}));gotopage(1);voiceState.textContent='Résultats affichés dans le sommaire de ce semestre.';return}
- const normalizedVoice=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const m=normalizedVoice.match(/(?:^|\s)([a-e])\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)(?=\s|$)/);
- if(!m){voiceState.textContent='Essaie « Ouvrir l’UE A1 », « Définition de dyspnée » ou « Ouvrir le lexique ».';return}
- const num={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6};
- const key=m[1].toUpperCase()+String(num[m[2]]||m[2]);
- const docs=state.records.filter(d=>d.ue===key&&!d.archived&&kinds.has(d.type));
- const d=docs.find(x=>x.sem===state.sem)||docs[0];
- if(!d){voiceState.textContent='Aucun cours trouvé pour l’UE '+key+'.';return}
- state.bind='A4';state.sem=d.sem;state.search='';document.querySelector('#searchBox').value='';state.at=0;persist();refresh();
+ const key=findVoiceUnit(plain);
+ if(!key){voiceMessage('Commande non reconnue. Essaie « Ouvre A un » ou saisis la commande.');return}
+ const docs=state.records.filter(d=>d.ue===key&&!d.archived);
+ const d=docs.find(x=>x.sem===state.sem&&kinds.has(x.type))||docs.find(x=>kinds.has(x.type))||docs[0];
+ if(!d){voiceMessage('Aucun cours trouvé pour l’UE '+key+'.');return}
+ if(document.querySelector('#modalLayer .modal'))closeModal();
+ state.bind=d.type==='FICHE'?'A5':'A4';state.sem=d.sem;state.search='';
+ const searchBox=document.querySelector('#searchBox');if(searchBox)searchBox.value='';
+ state.at=0;persist();refresh();
  const pos=state.pages.findIndex(p=>p.kind==='divider'&&p.ue===key);
- if(pos>=0){gotopage(pos);voiceState.textContent='UE '+key+' ouverte.';}
+ if(pos<0){voiceMessage('L’UE '+key+' ne s’affiche pas dans ce semestre.');return}
+ gotopage(pos);document.getElementById?.('sidebar')?.classList.remove('open');
+ const reader=document.getElementById?.('reader');
+ if(window.matchMedia?.('(max-width: 760px)').matches)reader?.scrollIntoView?.({block:'start',behavior:'smooth'});
+ voiceMessage('UE '+key+' ouverte.');
 }
+const typed=make('button',{id:'ifsiVoiceType',className:'pill',type:'button'},'Saisir une commande');
+mic.after(typed);
+typed.onclick=()=>{
+ showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Ouvre A1, Définition de dyspnée, Ouvrir le lexique.</p>');
+ const form=document.querySelector('#ifsiVoiceForm'),input=document.querySelector('#ifsiVoiceInput');
+ form?.addEventListener('submit',e=>{e.preventDefault();const value=input?.value.trim();if(value){closeModal();command(value)}});
+ input?.focus();
+};
 let liveVoice=null;
 mic.onclick=()=>{
- if(!Voice){voiceState.textContent='Commande vocale indisponible ici. Essaie dans Chrome ou utilise le sommaire.';return}
+ if(!Voice){voiceMessage('Micro indisponible ici. Ouvre le lien dans Chrome ou saisis la commande.');return}
  if(liveVoice){liveVoice.abort();return}
- const recognition=new Voice();liveVoice=recognition;
- recognition.lang='fr-FR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
+ let recognition;
+ try{recognition=new Voice()}catch{voiceMessage('Impossible d’activer le micro ici. Tu peux saisir la commande.');return}
+ liveVoice=recognition;
+ recognition.lang='fr-FR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=5;
  let expiry;
  const clear=()=>{clearTimeout(expiry);if(liveVoice===recognition){liveVoice=null;mic.textContent='🎙 Commande vocale'}};
- recognition.onresult=e=>command(e.results[0][0].transcript);
- recognition.onerror=e=>{voiceState.textContent=e.error==='not-allowed'?'Micro non autorisé dans le navigateur.':e.error==='aborted'?'Micro arrêté.':'Commande non reconnue. Réessaie ou utilise le sommaire.';clear()};
- recognition.onend=()=>{if(voiceState.textContent.startsWith('Parle'))voiceState.textContent='Aucune commande entendue.';clear()};
- try{recognition.start();mic.textContent='Arrêter le micro';voiceState.textContent='Parle : « Ouvrir l’UE A1 » ou « Définition de dyspnée ».';expiry=setTimeout(()=>recognition.abort(),12000)}
- catch{clear();voiceState.textContent='Impossible de démarrer le micro.'}
+ recognition.onresult=e=>{
+  const result=e.results[e.resultIndex??0];
+  const variants=Array.from(result||[],x=>x?.transcript?.trim()).filter(Boolean);
+  if(!variants.length){voiceMessage('Aucune commande entendue. Réessaie ou saisis la commande.');return}
+  const top=variants[0];
+  const candidates=variants.filter(x=>findVoiceUnit(x)&&state.records.some(d=>d.ue===findVoiceUnit(x)&&!d.archived));
+  const wantsUnit=/\b(?:u[ .-]*e|unite|ue[a-e])\b/i.test(top.normalize('NFD').replace(/[\u0300-\u036f]/g,''))||/^(?:ouvrir|ouvre|afficher|affiche|aller|va)\b/i.test(top);
+  const choice=wantsUnit&&!/d[ée]finition/i.test(top)&&!/(?:lexique|planning|m[ée]dicaments|audio|lecteur|anatomie|juridique|quiz|rep[èe]res|pr[ée]l[èe]vements|abr[ée]viations|fiches)\s*[.!?]*$/i.test(top)?candidates[0]||top:top;
+  command(choice);
+ };
+ recognition.onerror=e=>{
+  const msg={
+   'not-allowed':'Micro non autorisé. Autorise-le dans Chrome ou saisis la commande.',
+   'service-not-allowed':'Reconnaissance vocale indisponible dans ce navigateur. Tu peux saisir la commande.',
+   'audio-capture':'Aucun micro détecté. Tu peux saisir la commande.',
+   'network':'Le service vocal ne répond pas. Tu peux saisir la commande.',
+   'no-speech':'Aucune commande entendue. Réessaie ou saisis la commande.',
+   'aborted':'Micro arrêté.'
+  };
+  voiceMessage(msg[e.error]||'Commande non reconnue. Réessaie ou saisis la commande.');clear()
+ };
+ recognition.onend=()=>{if(voiceState.textContent.startsWith('Parle'))voiceMessage('Aucune commande entendue. Réessaie ou saisis la commande.');clear()};
+ recognition.onstart=()=>{voiceState.textContent='Parle maintenant : « Ouvre A un ».'};
+ try{recognition.start();mic.textContent='Arrêter le micro';voiceState.textContent='Parle après l’activation du micro.';expiry=setTimeout(()=>recognition.abort(),12000)}
+ catch{clear();voiceMessage('Impossible de démarrer le micro. Tu peux saisir la commande.')}
 };
 window.addEventListener('pagehide',()=>{if(liveVoice)liveVoice.abort()});
 const incoming=new URLSearchParams(location.search);
