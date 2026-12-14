@@ -302,13 +302,32 @@ function open(preferred,opts={}){
  if(opts.autoplay)void start(true);
  return api;
 }
+function openNarratedLesson(){
+ activeAudio?.close();
+ const scriptTitle='Les 14 besoins fondamentaux de Virginia Henderson';
+ showModal('<button id="closeModal" class="pill" type="button">Fermer</button><h2>Mini-leçon racontée</h2><p>'+scriptTitle+'</p><p>Même explication, avec deux timbres. Ces voix de synthèse sont préparées avec la leçon et ne dépendent pas des voix de ta tablette.</p><div id="ifsiNarratorMount"></div><p><a href="./audio/besoins-transcription.txt" target="_blank" rel="noopener">Lire la transcription</a> · <a href="./audio/credits.txt" target="_blank" rel="noopener">Crédits des voix</a></p>');
+ const mount=document.querySelector('#ifsiNarratorMount');
+ const label=make('label',{},'Timbre de la voix ');
+ const select=make('select',{id:'ifsiNarrator',className:'pill'});
+ for(const [id,name] of [['siwis','Voix féminine'],['tom','Voix masculine']]) select.add(new Option(name,id));
+ label.append(select);
+ const audio=make('audio',{controls:true,preload:'none',style:'display:block;width:100%;margin-top:.75rem'});
+ audio.setAttribute('aria-label','Écouter la mini-leçon sur les besoins fondamentaux');
+ const setVoice=()=>{audio.pause();audio.src='./audio/besoins-'+select.value+'.mp3';audio.load()};
+ select.onchange=setVoice;mount.append(label,audio);setVoice();
+ const observer=new MutationObserver(()=>{if(!document.contains(audio)){audio.pause();observer.disconnect()}});
+ observer.observe(document.querySelector('#modalLayer'),{childList:true});
+}
+
 const actions=document.querySelector('.top-actions');
 if(!actions)return;
 const listen=make('button',{id:'ifsiAudioOpen',className:'pill main',type:'button'},'Écouter un cours');
 const share=make('button',{id:'ifsiShareBinder',className:'pill',type:'button'},'Copier le lien partagé');
 listen.onclick=()=>open(currentDoc());
 share.onclick=()=>copy(null,toast);
-actions.prepend(listen,share);
+const narrated=make('button',{id:'ifsiNarratedOpen',className:'pill',type:'button'},'Mini-leçon racontée');
+narrated.onclick=openNarratedLesson;
+actions.prepend(listen,narrated,share);
 const Voice=window.SpeechRecognition||window.webkitSpeechRecognition;
 const mic=make('button',{id:'ifsiVoiceOpen',className:'pill',type:'button',title:'Le navigateur peut traiter la voix avec son service de reconnaissance.'},'🎙 Commande vocale');
 const voiceState=make('span',{id:'ifsiVoiceStatus',className:'smalls'});voiceState.setAttribute('role','status');

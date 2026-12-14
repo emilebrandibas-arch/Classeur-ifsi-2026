@@ -1,0 +1,10 @@
+Mini-leçon originale sur les besoins fondamentaux, préparée avec l’aide de l’IA.
+Les voix sont des voix de synthèse distinctes, pas des enregistrements du formateur ni une imitation d’une personne précise.
+
+Synthèse locale avec Piper.
+Modèle français SIWIS (medium) : https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD
+Corpus SIWIS, CC BY 4.0 : https://datashare.ed.ac.uk/handle/10283/2353
+La fiche du modèle indique aussi une initialisation à partir du modèle Hi-Fi TTS lecteur 92.
+Modèle français Tom (medium), Tjiho : https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/tom/medium/MODEL_CARD
+Sources du modèle Tom et licence AGPLv3 indiquée dans sa fiche : https://git.bksp.space/Tjiho/French-tts-model-piper
+Les modèles ne sont pas distribués avec le classeur ; seuls les enregistrements synthétisés de cette leçon le sont.
