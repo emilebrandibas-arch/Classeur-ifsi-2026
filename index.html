@@ -84,7 +84,7 @@ function showGuide(){showModal(`<h2>Mode d'emploi</h2><p><b>Deux classeurs, un s
 let x0=0,y0=0;$('#paperHolder').addEventListener('touchstart',e=>{if(e.touches.length!==1)return;x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});$('#paperHolder').addEventListener('touchend',e=>{if(e.changedTouches.length!==1||state.zoom)return;let dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.4)gotopage(state.at+(dx<0?1:-1),dx<0?'next':'prev')},{passive:true});
 $('#prevBtn').onclick=()=>gotopage(state.at-1,'prev');$('#nextBtn').onclick=()=>gotopage(state.at+1);$('#zoomBtn').onclick=()=>{state.zoom=!state.zoom;render()};$('#pdfBtn').onclick=openPdf;$('#editButton').onclick=()=>{let d=currentDoc();if(d)editModal(d.id)};$('#newBtn').onclick=$('#newTopBtn').onclick=()=>editModal();$('#exportBtn').onclick=exportData;$('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=async e=>{let f=e.target.files[0];if(f)await importData(f);e.target.value=''};$('#guideBtn').onclick=showGuide;$('#searchBox').oninput=e=>{state.search=e.target.value;state.at=0;refresh()};$('#searchBox').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const raw=e.target.value.trim(),needle=normalized(raw),data=window.IFSI_MEDICINES_ALL;if(needle.length<3||!data||!Array.isArray(data.brands))return;const exact=data.brands.some(b=>normalized(b.name)===needle||normalized(b.dci)===needle);const partial=!exact&&data.brands.some(b=>normalized(b.name).startsWith(needle));if(exact||partial){e.preventDefault();window.location.href='./medicaments.html?q='+encodeURIComponent(raw)}});document.querySelectorAll('[data-bind]').forEach(b=>b.onclick=()=>{state.bind=b.dataset.bind;state.at=0;persist();refresh();$('#sidebar').classList.remove('open')});$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');$('#closeSide').onclick=()=>$('#sidebar').classList.remove('open');document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'&&e.target.tagName!=='INPUT')gotopage(state.at-1,'prev');if(e.key==='ArrowRight'&&e.target.tagName!=='INPUT')gotopage(state.at+1)});
 initPersistence();applyUEFixes();persist();refresh();
-</script><script src="./lexique-ifsi.js?v=20261214-dictionnaire"></script><script src="./medicaments-repertoire.js?v=20261119-v2"></script><script src="./quiz-ifsi-banque.js?v=2"></script><script src="./modules.js?v=20261214-dictionnaire"></script><script defer src="./exercices-doses.js"></script><script defer src="./exercices-ifsi.js"></script><script async src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" onload="pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'"></script><script>
+</script><script src="./lexique-ifsi.js?v=20261214-dictionnaire"></script><script src="./medicaments-repertoire.js?v=20261119-v2"></script><script src="./quiz-ifsi-banque.js?v=2"></script><script src="./modules.js?v=20261214-dictionnaire"></script><script defer src="./exercices-doses.js"></script><script defer src="./exercices-ifsi.js"></script><script async src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" onload="pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'"></script><script src="./audio/lecture-fidele.js?v=20261214-lecture"></script><script>
 (() => {
 'use strict';
 const kinds=new Set(['CM','COURS','TD','TP','ANNEXE','QCM','FICHE']);
@@ -92,50 +92,7 @@ const engine=window.speechSynthesis;
 function make(tag,opts={},label=''){
  const e=document.createElement(tag);for(const [k,v] of Object.entries(opts)){if(k==='style')e.style.cssText=v;else e[k]=v;}if(label)e.textContent=label;return e;
 }
-function cleanPdfPage(data,height){
- const rows=[];
- for(const item of data.items){
-  if(!item.str?.trim()||!item.transform)continue;
-  const [,,,,x,y]=item.transform;
-  if(y<34||y>height-34)continue;
-  let row=rows.find(r=>Math.abs(r.y-y)<3);
-  if(!row){row={y,parts:[]};rows.push(row)}
-  row.parts.push({x,w:item.width||0,t:item.str.trim(),gap:/^\s|\s$/.test(item.str)});
- }
- const lines=rows.sort((a,b)=>b.y-a.y).map(r=>{
-  let right=null,gaps=0,text='',previous=null;
-  for(const a of r.parts.sort((a,b)=>a.x-b.x)){
-   const space=right===null?0:a.x-right;
-   if(space>25)gaps++;
-   const glyph=a.w/Math.max(1,a.t.length);
-   const adjacent=previous&&space<=Math.max(.7,glyph*.36)&&!previous.gap&&!a.gap;
-   text+=(previous&&!adjacent?' ':'')+a.t;right=a.x+a.w;previous=a;
-  }
-  return {text:text.replace(/\s+/g,' '),gaps};
- });
- const result=[];
- let credits=false;
- for(let i=0;i<lines.length;i++){
-  const l=lines[i];
-  if(/^(?:intervenant|formateur|enseignant|auteur|document (?:de|préparé)|source(?:s)?(?: du cours)?\s*:|référence(?:s)?\s*:)/i.test(l.text)){credits=true;continue}
-  if(credits){if(!/^(?:objectif|introduction|\d+\.)/i.test(l.text))continue;credits=false}
-  if(/^(?:figure|illustration|graphique)\s*\d/i.test(l.text))continue;
-  const separator=/\s[|│]\s|\t/.test(l.text);
-  const marker=/^tableau(?:\s+(?:n°\s*)?\d+[\s:.–-]*\S.*)?\s*$/i.test(l.text);
-  if(marker||separator||l.gaps)continue;
-  if(!l.text||/^\d+(?:\s*[/–-]\s*\d+)?$/.test(l.text)||/^page\s+\d+/i.test(l.text))continue;
-  const heading=/^[\d.\s–—-]*[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\d \-'’/.:()]{7,}$/.test(l.text)&&l.text.length<145;
-  result.push(heading?l.text.replace(/[A-ZÀ-ÖØ-Þ]+/g,w=>w.length<4&&!/^(?:ET|OU|DE|DU|DES|LE|LA|LES|EN|AU|AUX|UN|UNE|SUR|PAR|SOUS)$/.test(w)||/^(?:ABCDE|EHPAD|SMUR|ANSM|COVID|VIH|BPCO|RCP|CPAM|IFSI|PHMB)$/.test(w)?w:w.toLocaleLowerCase('fr-FR')).replace(/[.:]$/,'')+'.':l.text);
- }
- return result.join(' ').replace(/(?:Patrick\s+)?[kc]ar[cs][eé]nt[iy]/gi,'').replace(/([a-zà-ÿ])-\s+([a-zà-ÿ])/gi,'$1$2');
-}
-function speechChunks(text){
- return (text.match(/[^.!?;]+[.!?;]*/g)||[]).flatMap(s=>s.trim().match(/.{1,190}(?:\s|$)|\S+/g)||[]).map(s=>s.trim()).filter(Boolean);
-}
-function pronounceCourse(text){
- // Separate the letter names for engines that otherwise pronounce IDE as a word after an apostrophe.
- return text.replace(/\bIDE\b/g,'i, dé, euh').replace(/\b(?:COMPRENDRE|FONDEMENTS|INFIRMIERS|COURANTS|PENSÉE|ÉCOLE|REPÈRE|THÉORICIENS|QUESTION|UTILE|SITUATION|AUTONOMIE|BESOINS|PASSER|PRATIQUE|DÉCIDER|ÉVALUER)\b/g,w=>w.toLocaleLowerCase('fr-FR'));
-}
+const {pdfPage:cleanPdfPage,chunks:speechChunks,speechWords,unitIntent,recognitionCommand}=window.IFSI_FIDELITE_AUDIO;
 function sharedURL(record){
  const url=new URL(location.pathname,location.origin);
  if(record?.seed&&kinds.has(record.type)){url.searchParams.set('mode','audio');url.searchParams.set('cours',record.id)}
@@ -171,11 +128,15 @@ function renderNatural(voice,text){
   voiceWorker.postMessage({request,voice:voice.split(':')[1],text});
  });
 }
+function primeAudio(){
+ try{if(window.AudioContext){audioContext??=new AudioContext();void audioContext.resume().catch(()=>{});}}catch{}
+}
 function open(preferred,opts={}){
  const records=state.records.filter(r=>!r.archived&&kinds.has(r.type));
  let format=opts.format||(preferred?(preferred.type==='FICHE'?'A5':'A4'):state.bind||'A4');
  const matchesFormat=r=>format==='tous'||(r.type==='FICHE'?'A5':'A4')===format;
  if(!records.length){toast('Aucun cours disponible.');return}
+ sectionStop?.();
  if(!engine&&!window.AudioContext){toast('La lecture vocale est indisponible ici. Essaie dans Chrome ou Safari.');return}
  activeAudio?.close();
  const groups=[...new Set(records.map(r=>r.sem+'|'+r.ue))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
@@ -184,7 +145,7 @@ function open(preferred,opts={}){
  for(const [k,v] of [['0.85','0,85×'],['1','1×'],['1.15','1,15×']])rate.add(new Option(v,k));
  rate.value='1';
  for(const [k,v] of [['0','Désactivé'],['10','10 minutes'],['20','20 minutes'],['30','30 minutes'],['45','45 minutes'],['60','1 heure'],['120','2 heures'],['180','3 heures']])timer.add(new Option(v,k));
- for(const g of groups){const [sem,ue]=g.split('|');unit.add(new Option(sem+' · UE '+ue+(UE_NAMES[ue]?' — '+UE_NAMES[ue]:''),g))}
+ for(const g of groups.filter(g=>records.some(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)))){const [sem,ue]=g.split('|');unit.add(new Option(sem+' · UE '+ue+(UE_NAMES[ue]?' — '+UE_NAMES[ue]:''),g))}
  const formats=make('select',{id:'ifsiAudioFormat'});for(const [v,t] of [['A4','Cours A4'],['A5','Fiches A5'],['tous','A4 et A5']])formats.add(new Option(t,v));formats.value=format;
  const voiceSelect=make('select',{id:'ifsiAudioVoice'});
  const voicesFr=()=>engine?.getVoices().filter(v=>v.lang.toLowerCase().startsWith('fr'))||[];
@@ -221,7 +182,7 @@ function open(preferred,opts={}){
  settings.setAttribute('aria-controls',config.id);settings.onclick=()=>setExpanded(config.hidden);setExpanded(!opts.autoplay);
  sheet.append(controls,documentName,status,config);
  document.querySelector('.workspace').before(sheet);
- let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
+ let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, spokenRetries=0;
  let naturalSource=null, lookahead=null, movingViewer=false, requestedPage=null, preparedNext=null;
  const memo=new Map();
  function buttons(){play.disabled=speaking||loading||!picked;play.textContent=cursor?'Reprendre':'Lecture';pause.disabled=!speaking&&!loading;share.disabled=!picked?.seed;read.disabled=!picked}
@@ -262,23 +223,11 @@ function open(preferred,opts={}){
   course.replaceChildren(...found.map(r=>new Option(r.title,r.id)));
   if(found.some(r=>r.id===id))course.value=id;choose()
  }
- const transcripts={'drive-1r5e7IKxqxyVOPAVFqMtm_zASQYzRyn6Y':'./audio/discipline-infirmiere-a4.json'};
  async function documentText(r){
-  if(transcripts[r.id]){
-   const release=window.__IFSI_RELEASE__?.sha||'verbatim-1';
-   const response=await fetch(transcripts[r.id]+'?v='+encodeURIComponent(release));
-   if(!response.ok)throw new Error('La transcription fidèle n’a pas pu être chargée. Réessaie dans quelques instants.');
-   const {pdf,pages,sha256}=await response.json();
-   if(r.filePath?.split('?')[0].split('/').pop()!==pdf||!Array.isArray(pages)||pages.length!==r.pageCount)throw new Error('La transcription ne correspond pas à cette version du PDF.');
-   const matchingPDF=await pdfSource(r);
-   if(!matchingPDF)throw new Error('Le PDF de ce cours est indisponible.');
-   if(window.crypto?.subtle){
-    const hash=await crypto.subtle.digest('SHA-256',await matchingPDF.arrayBuffer());
-    if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sha256)throw new Error('Le PDF a changé. La transcription doit être vérifiée avant lecture.');
-   }
-   return pages.flatMap((text,page)=>speechChunks(text).map(text=>({text,page})));
+  if(!window.pdfjsLib){
+   for(let i=0;i<60&&!window.pdfjsLib;i++)await new Promise(resolve=>setTimeout(resolve,100));
+   if(!window.pdfjsLib)throw new Error('Le lecteur PDF n’a pas pu démarrer. Recharge le classeur.');
   }
-  if(!window.pdfjsLib)throw new Error('Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.');
   const source=await pdfSource(r);
   if(!source)throw new Error('Le PDF de ce cours n’est pas disponible pour la lecture vocale. Tu peux toujours l’ouvrir dans le classeur.');
   const pdf=await window.pdfjsLib.getDocument({data: await source.arrayBuffer()}).promise;
@@ -286,10 +235,10 @@ function open(preferred,opts={}){
    const pages=[];
    for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p), data=await page.getTextContent();
-    pages.push(cleanPdfPage(data,page.getViewport({scale:1}).height));
+    pages.push(cleanPdfPage(data));
    }
    const text=pages.join(' ');
-   if(text.trim().length<80)throw new Error('Ce PDF n’a pas assez de texte lisible automatiquement. Ouvre-le dans le classeur.');
+   if(text.trim().length<80)throw new Error('Ce PDF est une image sans texte lisible à voix haute. Ouvre-le dans le classeur.');
    return pages.flatMap((text,page)=>speechChunks(text).map(text=>({text,page})));
   }finally{await pdf.destroy().catch(()=>{})}
  }
@@ -317,7 +266,7 @@ function open(preferred,opts={}){
    if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
    alert('UE '+next.ue+' · '+next.sem+' · préparation du cours suivant…');
    let fresh;
-   try{fresh=preparedNext?.id===next.id?await preparedNext.promise:memo.get(next.id)||await documentText(next)}catch{continue}
+   try{fresh=preparedNext?.id===next.id?await preparedNext.promise:memo.get(next.id);if(!fresh)fresh=await documentText(next)}catch{continue}
    if(id!==serial||!speaking)return;
    if(!continuous.checked)break;
    if(!fresh?.length)continue;
@@ -371,7 +320,7 @@ function open(preferred,opts={}){
   const voice=voiceSelect.value,index=cursor;
   try{
    if(!audioContext)throw Error('Le son n’a pas été activé.');
-   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,pronounceCourse(parts[index].text));
+   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,parts[index].text);
    const wave=await pending;
    if(id!==serial||!speaking)return;
    const buffer=await audioContext.decodeAudioData(wave);
@@ -382,7 +331,7 @@ function open(preferred,opts={}){
    source.buffer=buffer;source.playbackRate.value=Number(rate.value);source.connect(audioContext.destination);
    source.onended=()=>{if(id===serial&&speaking){naturalSource=null;cursor++;setTimeout(()=>say(id),/[.!?]$/.test(parts[index].text)?165:50)}};
    naturalSource=source;source.start();
-   if(index+1<parts.length){const promise=renderNatural(voice,pronounceCourse(parts[index+1].text));promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
+   if(index+1<parts.length){const promise=renderNatural(voice,parts[index+1].text);promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
   }catch{if(id===serial){stop();setExpanded(true);alert('La voix choisie n’a pas démarré. Réessaie ou choisis la voix de la tablette.')}}
  }
  function say(id){
@@ -397,7 +346,7 @@ function open(preferred,opts={}){
    void naturalSay(id,remaining);return;
   }
   if(!engine||!window.SpeechSynthesisUtterance){stop();alert('Voix de la tablette indisponible.');return}
-  const u=new SpeechSynthesisUtterance(pronounceCourse(parts[cursor].text));u.lang='fr-FR';u.rate=Number(rate.value);
+  const u=new SpeechSynthesisUtterance(parts[cursor].text);u.lang='fr-FR';u.rate=Number(rate.value);
   const voices=voicesFr();const v=voices.find(x=>(x.voiceURI||x.name)===voiceSelect.value)||voices.find(x=>x.localService&&/naturel|natural|premium|enhanced/i.test(x.name))||voices.find(x=>x.localService&&x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices[0];if(v)u.voice=v;u.pitch=1;
   alert('UE '+picked.ue+' · en écoute · passage '+(cursor+1)+' sur '+parts.length+remaining);
   u.onstart=()=>{spokenRetries=0};
@@ -424,7 +373,7 @@ function open(preferred,opts={}){
    parts=fresh;memo.set(r.id,fresh);loading=false;buttons();if(!playFromPage())return;
    if(auto||modelVoices[voiceSelect.value]){speaking=true;buttons();if(!deadline)sleep();say(id)}
    else alert('Cours prêt. Appuie sur Lecture pour lancer la voix.');
-  }catch(e){if(id===serial){if(auto&&queueUE&&continuous.checked){loading=false;speaking=true;if(!deadline)sleep();void nextInQueue(id)}else{stop();alert(e.message||'Impossible de préparer ce cours.')}}}
+  }catch(e){if(id===serial){stop();alert(e.message||'Impossible de préparer ce cours.')}}
  }
  play.onclick=()=>start();
  pause.onclick=()=>{stop({keepSleep:true});alert('En pause. Le passage en cours reprendra au début.')};
@@ -435,7 +384,7 @@ function open(preferred,opts={}){
  timer.onchange=()=>{if(speaking){sleep();alert(timer.value==='0'?'Minuteur désactivé.':'Minuteur réglé sur '+timer.value+' min.')}else timerStop()};
  share.onclick=()=>copy(picked,alert);
  read.onclick=()=>{showCourse(picked);setExpanded(false)};
- if(preferred&&records.some(r=>r.id===preferred.id))unit.value=preferred.sem+'|'+preferred.ue;else if(groups.some(g=>g.startsWith(state.sem+'|')))unit.value=groups.find(g=>g.startsWith(state.sem+'|'));
+ if(preferred&&records.some(r=>r.id===preferred.id))unit.value=preferred.sem+'|'+preferred.ue;else {const match=[...unit.options].find(g=>g.value.startsWith(state.sem+'|'));if(match)unit.value=match.value;}
  options(preferred?.id);unit.focus();
  api.run=(kind,val)=>{
   if(kind==='play'){void start(true);return}
@@ -480,7 +429,7 @@ function lookupDefinition(term,speak=false){
   voiceState.textContent='Définition ouverte : '+exact.term+'.';
   if(engine&&window.SpeechSynthesisUtterance){
    const b=make('button',{className:'pill main',type:'button'},'Écouter la définition');
-   b.onclick=()=>{engine.cancel();const u=new SpeechSynthesisUtterance(exact.term+'. '+exact.definition);u.lang='fr-FR';engine.speak(u)};
+   b.onclick=()=>readSectionText(exact.term+'. '+exact.definition);
    field.closest('label')?.after(b);
    if(speak){try{b.onclick()}catch{voiceMessage('Définition ouverte. Touche Écouter la définition.')}}
   }
@@ -489,23 +438,9 @@ function lookupDefinition(term,speak=false){
  voiceState.textContent='Recherche dans le lexique : '+term+'.';
 }
 const voiceNumbers={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6};
-function voiceUnit(value){
- const plain=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const m=plain.match(/(?:^|\s)(a|be|b|ce|c|de|d|e)\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)(?=\s|$)/)
-  ||plain.match(/(?:^|\s)(?:ue|u e|eu|euh|u h e)([a-e])\s*(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)(?=\s|$)/)
-  ||plain.match(/(?:^|\s)(?:ue|u e|eu|euh|unite(?: d enseignement)?)\s+(1|2|3|4|5|6|un|une|deux|trois|quatre|cinq|six)$/);
- if(!m)return '';
- if(!m[2])return 'A'+String(voiceNumbers[m[1]]||m[1]);
- return m[1][0].toUpperCase()+String(voiceNumbers[m[2]]||m[2]);
-}
-function findVoiceUnit(value){
- if(/^(?:cherche(?:r)?|recherche(?:r)?|trouve(?:z)?)(?:\s|$)/i.test(value.trim()))return '';
- return voiceUnit(value)||Object.entries(UE_NAMES).find(([,title])=>normalized(value).endsWith(normalized(title)))?.[0]||'';
-}
 function voiceMessage(message){voiceState.textContent=message;toast(message)}
-const voiceGuide='Ouvre A un · Écoute B deux en A5 · Ouvre le quiz · Lis la question · Réponse trois · Ouvre médicament paracétamol · Lis le lexique · Lis le cours sur l’hémostase · Pause · Reprends · Cours suivant · Plus lentement · Minuteur une heure · Ouvre le semestre deux · Lis la définition de dyspnée.';
+const voiceGuide='Ouvre l’UE B1 et lis-la · Ouvre A un · Écoute B deux en A5 · Ouvre le quiz · Lis la question · Réponse trois · Ouvre médicament paracétamol · Lis le lexique · Lis le cours sur l’hémostase · Pause · Reprends · Cours suivant · Plus lentement · Minuteur une heure · Ouvre le semestre deux · Lis la définition de dyspnée.';
 function audioVoiceHelp(display=voiceMessage){display(voiceGuide)}
-const speechWords=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const listenPrefix=/^(?:ecoute(?:r)?|lis|lire|mets|mettre|lance(?:r)?|demarre(?:r)?)(?:\s|$)/;
 function timerFrom(words){
  if(!/\b(?:minuteur|pendant|arret dans|arrete dans)\b/.test(words))return null;
@@ -521,11 +456,13 @@ function readSectionText(t){
  activeAudio?.close();sectionStop?.();
  const chunks=speechChunks((t||'').trim().slice(0,72000));if(!chunks.length){voiceMessage('Aucun texte lisible dans cette rubrique.');return}
  let halted=false;sectionStop=()=>{halted=true;engine.cancel();sectionStop=null};
+ sectionStop.scope=document.querySelector('#modalLayer .modal')?'modal':'page';
  let i=0;
  function step(){
-  if(halted||i>=chunks.length)return;
+  if(halted)return;
+  if(i>=chunks.length){sectionStop=null;return;}
   const u=new SpeechSynthesisUtterance(chunks[i++]);u.lang='fr-FR';u.onend=step;
-  u.onerror=()=>{if(!halted)voiceMessage('La voix ne démarre pas. Touche Écouter la rubrique.')};
+  u.onerror=()=>{if(!halted){sectionStop?.();voiceMessage('La voix ne démarre pas. Touche Écouter la rubrique.')}};
   engine.speak(u)
  }
  step();
@@ -565,8 +502,22 @@ function command(value){
  const formatWanted=/(?:^| )(?:format )?a\s*(?:5|cinq)(?= |$)/.test(words)&&(/\bformat\b|\bfiche|\ben a|\bpasse en|^[a] ?5$/i.test(words)||/^(?:ouvre|ouvrir|affiche) (?:le )?a\s*5$/.test(words))?'A5':
   /(?:^| )(?:format )?a\s*(?:4|quatre)(?= |$)/.test(words)&&(/\bformat\b|\bcours|\ben a|\bpasse en|^[a] ?4$/i.test(words)||/^(?:ouvre|ouvrir|affiche) (?:le )?a\s*4$/.test(words))?'A4':'';
  const unitText=formatWanted?plain.replace(/\s+(?:en\s+(?:format\s+)?|format\s+)a\s*(?:4|5|quatre|cinq)(?=\s|$)/ig,''):plain;
- const explicitUnit=findVoiceUnit(unitText);
- if(formatWanted&&!isListening&&(!explicitUnit||explicitUnit===formatWanted)){
+ const intent=unitIntent(unitText,UE_NAMES);
+ const explicitUnit=intent?.key||'';
+ if(intent?.play&&(!formatWanted||explicitUnit!==formatWanted||intent.explicit)){
+  const f=formatWanted||intent.format||state.bind||'A4';
+  const pool=state.records.filter(d=>d.ue===explicitUnit&&!d.archived&&kinds.has(d.type)&&(d.type==='FICHE'?'A5':'A4')===f);
+  const targetSem=intent.sem?'S'+(voiceNumbers[intent.sem]||intent.sem):state.sem;
+  const recent=pool.filter(x=>x.sem===targetSem);
+  const candidates=intent.sem?recent:recent.length?recent:pool;
+  const rec=candidates.sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}))[0];
+  if(!rec){voiceMessage('Aucun cours audio trouvé pour l’UE '+explicitUnit+' dans ce format et ce semestre.');return}
+  if(duration!==null&&![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
+  sectionStop?.();closeModal();
+  open(rec,{autoplay:true,timer:duration,format:f});
+  voiceMessage('Écoute de l’UE '+explicitUnit+'.');return;
+ }
+ if(formatWanted&&!isListening&&(!explicitUnit||(explicitUnit===formatWanted&&!intent?.explicit))){
   activeAudio?.close();closeModal();
   document.querySelector(formatWanted==='A5'?'#switchA5':'#switchA4')?.click();
   voiceMessage('Format '+formatWanted+' affiché.');return;
@@ -622,7 +573,7 @@ function command(value){
   if(/^(?:stop|arrete(?:r)?|arrete(?:laudio|lalecture|lecoute))$/.test(action)){sectionStop();return}
  }
  for(const [keyword,path] of Object.entries(sectionLinks)){
-  if(isListening&&action.endsWith(keyword)){
+  if(isListening&&!explicitUnit&&new RegExp('^(?:lis|lire|ecoute|ecouter)(?:la|le|les|l)?'+keyword+'$').test(action)){
    const u=new URL(path,new URL(location.pathname,location.origin));u.searchParams.set('ecouter','1');location.assign(u.href);return;
   }
  }
@@ -634,16 +585,6 @@ function command(value){
   if(term!==plain&&term){lookupDefinition(term,true);return}
   if(lastDefinition){lookupDefinition(lastDefinition,true);return}
   voiceMessage('Dis par exemple « Lis la définition de dyspnée ».');return;
- }
- if(isListening&&explicitUnit&&(!formatWanted||explicitUnit!==formatWanted)){
-  const unitRequested=explicitUnit, f=formatWanted||state.bind||'A4';
-  const pool=state.records.filter(d=>d.ue===unitRequested&&!d.archived&&kinds.has(d.type)&&(d.type==='FICHE'?'A5':'A4')===f);
-  const recent=pool.filter(x=>x.sem===state.sem);
-  const rec=(recent.length?recent:pool).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}))[0];
-  if(!rec){voiceMessage('Aucun cours audio trouvé pour l’UE '+unitRequested+'.');return}
-  if(duration!==null&&![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
-  open(rec,{autoplay:true,queueUE:rec.sem+'|'+rec.ue,timer:duration,format:f});
-  voiceState.textContent='Écoute de l’UE '+unitRequested+'.';return;
  }
  if(duration!==null){
   if(![0,10,20,30,45,60,120,180].includes(duration)){voiceMessage('Minuteur : choisis 10, 20, 30, 45 minutes ou 1, 2, 3 heures.');return}
@@ -669,7 +610,8 @@ function command(value){
   }
  }
  if(isListening){
-  if(formatWanted&&explicitUnit===formatWanted){const type=formatWanted;const selected=currentDoc();open(selected&&(selected.type==='FICHE'?'A5':'A4')===type?selected:null,{autoplay:true,format:type});return}
+  if(formatWanted&&(!explicitUnit||explicitUnit===formatWanted)){const type=formatWanted;const selected=currentDoc();open(selected&&(selected.type==='FICHE'?'A5':'A4')===type?selected:null,{autoplay:true,format:type});return}
+  if(lex||document.querySelector('#modalLayer .modal')){sectionStop?.();closeModal()}
   const raw=words.replace(listenPrefix,'').replace(/^\s*(?:moi\s+)?(?:le\s+cours(?:\s+(?:sur|de|d))?\s+|la\s+fiche\s+)?/,'').trim();
   if(!raw||/^(?:ce cours|cours|le cours|la lecture|audio|le lecteur|le mode audio|le cours actuel)$/.test(raw)){
    if(activeAudio)activeAudio.run('play');else open(currentDoc(),{autoplay:true});return;
@@ -677,10 +619,10 @@ function command(value){
   const requested=raw.replace(/^(?:l|la|le|les)\s+/,'');
   const sought=normalized(requested);
   if(sought.length>=3){
-   const pool=state.records.filter(d=>!d.archived&&kinds.has(d.type)&&(!formatWanted||(d.type==='FICHE'?'A5':'A4')===formatWanted));
+   const pool=state.records.filter(d=>!d.archived&&kinds.has(d.type)&&(d.type==='FICHE'?'A5':'A4')===(formatWanted||state.bind));
    const score=r=>[r.topic,r.title].filter(Boolean).reduce((v,t)=>Math.max(v,normalized(t)===sought?100:normalized(t).includes(sought)?50:0),0)+(r.sem===state.sem?1:0);
    const ranked=pool.filter(r=>score(r)>=50).sort((a,b)=>score(b)-score(a));
-   if(ranked.length&&(!ranked[1]||score(ranked[0])>score(ranked[1]))){open(ranked[0],{autoplay:true});return}
+   if(ranked.length&&(!ranked[1]||score(ranked[0])>score(ranked[1]))){sectionStop?.();closeModal();open(ranked[0],{autoplay:true});return}
    if(ranked.length){const box=document.querySelector('#searchBox');if(activeAudio){activeAudio.close();closeModal()}state.sem=ranked[0].sem;state.bind='A4';box.value=requested;box.dispatchEvent(new Event('input',{bubbles:true}));gotopage(1);voiceMessage('Plusieurs cours correspondent. Choisis le titre dans le sommaire.');return}
   }
  }
@@ -699,6 +641,7 @@ function command(value){
  }
  if(/^(?:retour|enarriere|precedent|pageprecedente|revenir|passer|passe|suivant|pagesuivante|fermer|ferme|fermelafenetre|fermerlelecteur)$/.test(action)){
   const nav=/^ferm/.test(action)?'fermer':/^(?:pass|suiv|pagesuiv)/.test(action)?'passer':'retour';
+  if(nav==='fermer'&&lex){sectionStop?.();closeModal();voiceMessage('Lexique fermé.');return}
   if(panel&&!/(?:page)/.test(action)){panel.dispatchEvent(new CustomEvent('ifsi-voice-nav',{detail:nav}));voiceState.textContent='Commande appliquée.';return}
   if(nav==='fermer'){
    if(document.querySelector('#modalLayer .modal')){engine?.cancel();closeModal();voiceState.textContent='Fenêtre fermée.'}
@@ -723,15 +666,16 @@ function command(value){
   ['reperes','a[href="reperes-calculs.html"]'],['prelevements','a[href="prelevements-sanguins.html"]'],
   ['abreviations','a[href="echelles-abreviations.html"]'],['fiches','[data-module="visual"]']
  ];
- for(const [word,selector] of targets){if(nav.endsWith(word)){const target=document.querySelector(selector);if(target){target.click();addSectionReadButton(word);voiceState.textContent='Section ouverte.';return}}}
+ for(const [word,selector] of targets){if(!explicitUnit&&new RegExp('^(?:ouvre|ouvrir|affiche|afficher|vaau)?(?:le|la|les|l)?'+word+'$').test(nav)){const target=document.querySelector(selector);if(target){target.click();addSectionReadButton(word);voiceState.textContent='Section ouverte.';return}}}
  const search=plain.match(/^(?:cherche(?:r)?|recherche(?:r)?|trouve(?:-moi)?)\s+(?:le cours (?:sur |de |d[’'])?)?(.+)$/i);
  if(search){const box=document.querySelector('#searchBox');box.value=search[1].trim();box.dispatchEvent(new Event('input',{bubbles:true}));gotopage(1);voiceState.textContent='Résultats affichés dans le sommaire de ce semestre.';return}
  const key=explicitUnit;
  if(!key){voiceMessage('Commande non reconnue. Essaie « Ouvre A un » ou saisis la commande.');return}
  const docs=state.records.filter(d=>d.ue===key&&!d.archived&&(!formatWanted||(d.type==='FICHE'?'A5':'A4')===formatWanted));
- const d=docs.find(x=>x.sem===state.sem&&kinds.has(x.type))||docs.find(x=>kinds.has(x.type))||docs[0];
+ const requestedSem=intent?.sem?'S'+(voiceNumbers[intent.sem]||intent.sem):state.sem;
+ const d=docs.find(x=>x.sem===requestedSem&&kinds.has(x.type))||(!intent?.sem&&(docs.find(x=>kinds.has(x.type))||docs[0]));
  if(!d){voiceMessage('Aucun cours trouvé pour l’UE '+key+'.');return}
- if(document.querySelector('#modalLayer .modal'))closeModal();
+ sectionStop?.();activeAudio?.close();closeModal();
  state.bind=d.type==='FICHE'?'A5':'A4';state.sem=d.sem;state.search='';
  const searchBox=document.querySelector('#searchBox');if(searchBox)searchBox.value='';
  state.at=0;persist();refresh();
@@ -747,13 +691,14 @@ mic.after(typed);
 typed.onclick=()=>{
  showModal('<h2>Saisir une commande</h2><form id="ifsiVoiceForm"><label for="ifsiVoiceInput">Commande</label> <input id="ifsiVoiceInput" placeholder="Ouvrir l’UE A1" required> <button class="pill main" type="submit">Ouvrir</button></form><p>Exemples : Écoute A1 en A5, Ouvre le quiz, Ouvre médicament paracétamol, Lis le lexique. Tape « Aide » pour voir les commandes.</p>');
  const form=document.querySelector('#ifsiVoiceForm'),input=document.querySelector('#ifsiVoiceInput');
- form?.addEventListener('submit',e=>{e.preventDefault();const value=input?.value.trim();if(value){closeModal();command(value)}});
+ form?.addEventListener('submit',e=>{e.preventDefault();const value=input?.value.trim();if(value){primeAudio();closeModal();command(value)}});
  input?.focus();
 };
 let liveVoice=null;
 mic.onclick=()=>{
  if(!Voice){voiceMessage('Micro indisponible ici. Ouvre le lien dans Chrome ou saisis la commande.');return}
  if(liveVoice){liveVoice.abort();return}
+ primeAudio();
  let recognition;
  try{recognition=new Voice()}catch{voiceMessage('Impossible d’activer le micro ici. Tu peux saisir la commande.');return}
  liveVoice=recognition;
@@ -764,12 +709,8 @@ mic.onclick=()=>{
   const result=e.results[e.resultIndex??0];
   const variants=Array.from(result||[],x=>x?.transcript?.trim()).filter(Boolean);
   if(!variants.length){voiceMessage('Aucune commande entendue. Réessaie ou saisis la commande.');return}
-  const top=variants[0];
-  const candidates=variants.filter(x=>findVoiceUnit(x)&&state.records.some(d=>d.ue===findVoiceUnit(x)&&!d.archived));
-  const wantsUnit=listenPrefix.test(speechWords(top))||/\b(?:u[ .-]*e|unite|ue[a-e])\b/i.test(top.normalize('NFD').replace(/[\u0300-\u036f]/g,''))||/^(?:ouvrir|ouvre|afficher|affiche|aller|va)\b/i.test(top);
-  const chosen=wantsUnit&&!/d[ée]finition/i.test(top)&&!/(?:lexique|planning|m[ée]dicaments|audio|lecteur|anatomie|juridique|quiz|rep[èe]res|pr[ée]l[èe]vements|abr[ée]viations|fiches)\s*[.!?]*$/i.test(top)?candidates[0]||top:top;
-  const choice=listenPrefix.test(speechWords(top))&&chosen!==top&&!listenPrefix.test(speechWords(chosen))?'Écoute '+findVoiceUnit(chosen):chosen;
-  command(choice);
+  clear();
+  command(recognitionCommand(variants,UE_NAMES,key=>state.records.some(d=>d.ue===key&&!d.archived)));
  };
  recognition.onerror=e=>{
   const msg={
@@ -793,7 +734,7 @@ const moduleLayer=document.querySelector('#modalLayer');
 if(moduleLayer){new MutationObserver(()=>{
  const mod=document.querySelector('#modalLayer .modal');
  if(mod&&!document.getElementById?.('ifsiAudioPanel')&&!document.querySelector('#ifsiVoiceForm'))addSectionReadButton(document.getElementById?.('doseExercise')?'quiz':document.getElementById?.('lexResults')?'lexique':'');
- if(!mod)sectionStop?.();
+ if(!mod&&sectionStop?.scope==='modal')sectionStop();
 }).observe(moduleLayer,{childList:true})}
 if(incoming.get('commande')){const initial=incoming.get('commande').slice(0,160);const url=new URL(location.href);url.searchParams.delete('commande');history.replaceState(null,'',url);command(initial)}
 if(incoming.get('mode')==='audio'){

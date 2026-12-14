@@ -1,0 +1,34 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chunks,pdfPage,pronounce}=require('../audio/lecture-fidele.js');
+assert.deepEqual(chunks('LA DISCIPLINE INFIRMIÈRE. CM0. L’IDE utilise une idée.'),['la discipline infirmière.','cours magistral 0.','L’i, dé, euh utilise une idée.']);
+assert.equal(pronounce('D I S C I P L I N E   I N F I R M I È R E'),'discipline infirmière');
+assert.equal(pronounce('CM 2, C M 0, TD 4, UE A1'), 'cours magistral 2, cours magistral 0, travaux dirigés 4, unité d’enseignement a 1');
+assert.equal(pronounce('I.D.E. et I. D. E.'),'i, dé, euh. et i, dé, euh.');
+assert.equal(pronounce('NE PAS CONFONDRE'), 'ne pas confondre');
+assert.equal(pronounce('L’ECG. Les examens, sans synthèse.'),'L’électrocardiogramme. Les examens, sans synthèse.');
+assert.equal(pronounce('Deux mesures : 18,5 ou 2.5.'),'Deux mesures: 18,5 ou 2.5.');
+assert(!pronounce('Carcenti et Patrick Karsenty').match(/Patrick|carcenti|karsenty/i));
+const x=(str,px,y,width,hasEOL=false)=>({str,transform:[10,0,0,10,px,y],width,hasEOL});
+const src={items:[x('LES EXAMENS',1,799,80,true),x('Description du premier',5,750,111,true),x('bloc du cours.',5,740,70,true),x('Colonne gauche',5,700,70,true),x('Suite gauche',5,688,70,true),x('Colonne droite',170,700,75,true),x('Suite droite',170,688,65,true),x('Figure 1 : Liaison.',5,620,97,true)]};
+const recovered=pdfPage(src);
+assert(recovered.startsWith('LES EXAMENS'));
+assert(recovered.includes('Description du premier bloc du cours.'));
+assert(recovered.indexOf('Suite gauche')<recovered.indexOf('Colonne droite'));
+assert(recovered.includes('Figure 1 : Liaison.'));
+assert.equal(pdfPage({items:[x('Infirm',5,750,30),x('ière',35,750,17)]}),'Infirmière');
+assert(chunks(('une autre ligne ').repeat(84)).every(s=>s.length<=200));
+console.log('OK : titres, CM/IDE, segmentation et ordre des colonnes.');
+const {unitIntent,recognitionCommand}=require('../audio/lecture-fidele.js');
+for(const command of ['Ouvre l’UE B1 et lis-la','Ouvrir l’UEB1 et en faire la lecture','ouvre u e bé un et en faire la lecture','Lis B1','Écoute l’UE B1 puis lance la lecture']){
+ const i=unitIntent(command);assert.equal(i?.key,'B1',command);assert(i.play,command);
+}
+assert.equal(unitIntent('Ouvre UE B1').play,false);
+assert.equal(unitIntent('Écoute B deux en A5').format,'A5');
+assert.equal(unitIntent('Écoute le format A5'),null);
+assert.equal(unitIntent('Ouvre l’UE A5').key,'A5');
+assert.equal(unitIntent('Lis la définition de vitamine B1'),null);
+assert.equal(unitIntent('Écoute B1 semestre un').sem,'un');
+assert.equal(recognitionCommand(['Ouvre UE baie un et lis-la','Ouvre UE B1'],{},k=>k==='B1'),'Écoute UE B1');
+assert.equal(recognitionCommand(['Lis la définition de vitamine B1','Lis l’UE B1'],{},k=>k==='B1'),'Lis la définition de vitamine B1');
+console.log('OK : commandes vocales composées, formats, sigles et séparation du lexique.');
