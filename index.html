@@ -47,7 +47,7 @@ function semDocs(){return state.records.filter(r=>!r.archived&&r.sem===state.sem
 function upage(kind,meta={}){return {kind,...meta}}
 function makePages(){let docs=byContext();let pages=[upage('cover'),upage('summary')], ues=[...new Set(docs.map(x=>x.ue))].sort();for(let ue of ues){const ud=docs.filter(x=>x.ue===ue);pages.push(upage('divider',{ue,docs:ud}));for(let doc of ud){pages.push(upage('document',{id:doc.id}));if(doc.images?.length){doc.images.forEach((_,idx)=>pages.push(upage('pdfpage',{id:doc.id,p:idx})))}else if(doc.pageCount>0){for(let i=0;i<doc.pageCount;i++)pages.push(upage('pdfpage',{id:doc.id,p:i}))}else pages.push(upage('pdfpage',{id:doc.id,p:0}))}}
 state.pages=pages;state.at=Math.min(state.at,pages.length-1)}
-function gotopage(pos,direction='next'){if(pos<0||pos>=state.pages.length)return;state.at=pos;state.animation=direction;state.zoom=false;render()}
+function gotopage(pos,direction='next'){if(pos<0||pos>=state.pages.length)return;state.at=pos;state.animation=direction;state.zoom=false;render();document.dispatchEvent(new Event('ifsi-page-changed'))}
 function jumpDoc(id){let idx=state.pages.findIndex(x=>x.kind==='document'&&x.id===id);if(idx>=0){gotopage(idx);$('#sidebar').classList.remove('open')}}
 function shortLabel(doc){return doc.title.length>58?doc.title.slice(0,56)+'…':doc.title}
 function getPair(d){return state.records.find(x=>!x.archived&&x.id!==d.id&&x.sem===d.sem&&x.ue===d.ue&&x.topic===d.topic&&byType(x,'A4')!==byType(d,'A4'))}
@@ -67,7 +67,7 @@ async function pagePreview(d,pg,seq){if(d.filePath&&/^https:\/\/drive\.google\.c
 function render(){let seq=++renderSequence,p=state.pages[state.at]||state.pages[0],d=currentDoc(),reader=$('#reader');reader.classList.toggle('a5',state.bind==='A5');reader.classList.toggle('a4',state.bind==='A4');let pane=$('#paper');pane.className='paper '+(state.animation==='prev'?'is-turning-prev':'is-turning-next')+(state.zoom?' zoomed':'');state.animation='';let html='';if(p.kind==='cover')html=renderCover();if(p.kind==='summary')html=renderSummary();if(p.kind==='divider')html=renderDivider(p);if(p.kind==='document')html=renderDocCover(d);if(p.kind==='pdfpage'){html='<div class="empty">Chargement du PDF…</div>';setTimeout(()=>pagePreview(d,p,seq),0)}pane.innerHTML=html;$('#crumb').textContent=`${state.sem} / ${state.bind==='A4'?'Cours A4':'Fiches A5'}`+(p.ue?` / UE ${p.ue}`:d?` / UE ${d.ue}`:'');$('#counter').textContent=`${state.at+1} / ${state.pages.length}`+(p.kind==='pdfpage'?` · Document : ${p.p+1}/${d.pageCount||'?'}`:'');$('#prevBtn').disabled=state.at===0;$('#nextBtn').disabled=state.at===state.pages.length-1;$('#pdfBtn').disabled=!d;$('#editButton').disabled=!d;renderOutline();renderRight(d)}
 function renderRight(d){const docs=byContext(),ues=new Set(docs.map(x=>x.ue));$('#docCount').textContent=docs.length;$('#ueCount').textContent=ues.size;$('#semesterDescription').textContent=state.bind==='A4'?'Cours, CM, TD, TP et entraînements organisés dans le même semestre.':'Fiches de mémorisation organisées par UE et thème, en lien avec les cours A4.';let panel=$('#concordPanel'),actions=$('#docActions');if(!d){panel.className='concord';panel.textContent='Sélectionne un cours pour voir la fiche A5 correspondante, ou inversement.';actions.innerHTML='<button id="goIndex">Ouvrir le sommaire</button>';$('#goIndex').onclick=()=>gotopage(1);return}
  let pair=getPair(d),ok=state.flags[pairKey(d)]?.verified;if(pair){panel.className='concord '+(ok?'good':'');panel.textContent=(ok?'✓ Concordance marquée comme relue':'À comparer : deux supports sur le même thème sont présents.')+' La cohérence scientifique n’est pas vérifiée automatiquement.';actions.innerHTML=`<button id="goMatch">⇄ Voir ${state.bind==='A4'?'la fiche A5':'le cours A4'}</button><button id="checkMatch">${ok?'Annuler la validation':'Marquer concordance relue'}</button><button id="editDoc">✎ Modifier la fiche du document</button>`;$('#goMatch').onclick=()=>{state.bind=state.bind==='A4'?'A5':'A4';state.at=0;persist();refresh();jumpDoc(pair.id)};$('#checkMatch').onclick=()=>{state.flags[pairKey(d)]={verified:!ok,date:new Date().toISOString()};persist();renderRight(d);toast(!ok?'Correspondance marquée comme relue.':'Validation annulée.')};$('#editDoc').onclick=()=>editModal(d.id)}else{panel.className='concord missing';panel.textContent=`Aucun ${state.bind==='A4'?'A5':'A4'} associé à ce thème. Tu peux l’ajouter en gardant le même semestre, la même UE et le même intitulé du thème.`;actions.innerHTML='<button id="editDoc">✎ Modifier le document</button><button id="addMatching">＋ Ajouter le support associé</button>';$('#editDoc').onclick=()=>editModal(d.id);$('#addMatching').onclick=()=>editModal(null,d)} }
-function refresh(){makePages();renderSide();render()}
+function refresh(){makePages();renderSide();render();document.dispatchEvent(new Event("ifsi-page-changed"))}
 function toast(msg){let el=$('#toast');el.textContent=msg;el.style.display='block';clearTimeout(window.__toastTime);window.__toastTime=setTimeout(()=>el.style.display='none',3700)}
 function showModal(content){$('#modalLayer').innerHTML=`<div class="modal-backdrop"><div class="modal">${content}</div></div>`;$('#modalLayer .modal-backdrop').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))closeModal()};let close=$('#closeModal');if(close)close.onclick=closeModal}
 function closeModal(){$('#modalLayer').innerHTML=''}
@@ -114,20 +114,15 @@ function cleanPdfPage(data,height){
   return {text:text.replace(/\s+/g,' '),gaps};
  });
  const result=[];
- let inTable=false, credits=false;
+ let credits=false;
  for(let i=0;i<lines.length;i++){
   const l=lines[i];
-  if(/^(?:intervenant|formateur|enseignant|auteur|document (?:de|préparé)|source(?:s)?\s*:|référence(?:s)?\s*:)/i.test(l.text)){credits=true;continue}
+  if(/^(?:intervenant|formateur|enseignant|auteur|document (?:de|préparé)|source(?:s)?(?: du cours)?\s*:|référence(?:s)?\s*:)/i.test(l.text)){credits=true;continue}
   if(credits){if(!/^(?:objectif|introduction|\d+\.)/i.test(l.text))continue;credits=false}
   if(/^(?:figure|illustration|graphique)\s*\d/i.test(l.text))continue;
   const separator=/\s[|│]\s|\t/.test(l.text);
   const marker=/^tableau(?:\s+(?:n°\s*)?\d+[\s:.–-]*\S.*)?\s*$/i.test(l.text);
-  if(marker||separator||l.gaps){inTable=true;continue}
-  if(inTable){
-   const next=lines[i+1];
-   if(l.text.length<140 || (next&&next.gaps))continue;
-   inTable=false;
-  }
+  if(marker||separator||l.gaps)continue;
   if(!l.text||/^\d+(?:\s*[/–-]\s*\d+)?$/.test(l.text)||/^page\s+\d+/i.test(l.text))continue;
   const heading=/^[\d.\s–—-]*[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\d \-'’/.:()]{7,}$/.test(l.text)&&l.text.length<145;
   result.push(heading?l.text.replace(/[A-ZÀ-ÖØ-Þ]+/g,w=>w.length<4&&!/^(?:ET|OU|DE|DU|DES|LE|LA|LES|EN|AU|AUX|UN|UNE|SUR|PAR|SOUS)$/.test(w)||/^(?:ABCDE|EHPAD|SMUR|ANSM|COVID|VIH|BPCO|RCP|CPAM|IFSI|PHMB)$/.test(w)?w:w.toLocaleLowerCase('fr-FR')).replace(/[.:]$/,'')+'.':l.text);
@@ -210,21 +205,23 @@ function open(preferred,opts={}){
  const guide=button('Aide des commandes');guide.onclick=()=>audioVoiceHelp(alert);
  controls.append(play,pause,prevImage,nextImage,settings,close);
  const status=make('p',{className:'audio-current'});status.setAttribute('role','status');
+ const follow=make('input',{type:'checkbox',checked:true,id:'ifsiAudioFollow'});
+ const followLabel=make('label',{},' Suivre la page lue');followLabel.prepend(follow);
  const documentName=make('p',{className:'audio-current'});
  const alert=t=>{status.textContent=t;status.title=t};
  const config=make('div',{className:'audio-options',id:'ifsiAudioOptions'});
- config.append(field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Timbre de la voix',voiceSelect),field('Vitesse',rate),field('Minuteur sommeil',timer),reset,read,share,modalMic,guide);
+ config.append(field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Timbre de la voix',voiceSelect),field('Vitesse',rate),field('Minuteur sommeil',timer),followLabel,reset,read,share,modalMic,guide);
  function setExpanded(expand){config.hidden=!expand;settings.setAttribute('aria-expanded',String(expand));}
  settings.setAttribute('aria-controls',config.id);settings.onclick=()=>setExpanded(config.hidden);setExpanded(!opts.autoplay);
  sheet.append(controls,documentName,status,config);
  document.querySelector('.workspace').before(sheet);
  let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
- let naturalSource=null, lookahead=null;
+ let naturalSource=null, lookahead=null, movingViewer=false, requestedPage=null;
  const memo=new Map();
  function buttons(){play.disabled=speaking||loading||!picked;play.textContent=cursor?'Reprendre':'Lecture';pause.disabled=!speaking&&!loading;share.disabled=!picked?.seed;read.disabled=!picked}
  function timerStop(){clearTimeout(sleepId);sleepId=0;deadline=0}
  function stop({keepSleep=false}={}){serial++;speaking=false;loading=false;engine?.cancel();if(naturalSource){naturalSource.onended=null;try{naturalSource.stop()}catch{}naturalSource=null}lookahead=null;if(!keepSleep)timerStop();buttons()}
- const api={close(){engine?.removeEventListener?.('voiceschanged',chooseVoices);window.removeEventListener('pagehide',onHide);stop();sheet.remove();if(activeAudio===api)activeAudio=null;}};
+ const api={close(){engine?.removeEventListener?.('voiceschanged',chooseVoices);window.removeEventListener('pagehide',onHide);document.removeEventListener('ifsi-page-changed',viewerChanged);stop();sheet.remove();if(activeAudio===api)activeAudio=null;}};
  close.onclick=()=>api.close();
  const onHide=()=>{stop();dropVoiceWorker()};
  activeAudio=api;
@@ -242,6 +239,8 @@ function open(preferred,opts={}){
  });
  sheet.id='ifsiAudioPanel';
  window.addEventListener('pagehide',onHide,{once:true});
+ document.addEventListener('ifsi-page-changed',viewerChanged);
+ follow.onchange=()=>{if(follow.checked&&speaking&&parts[cursor])showCourse(picked,parts[cursor].page)};
  function sleep(){
   timerStop();
   if(Number(timer.value)>0){deadline=Date.now()+Number(timer.value)*60000;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},deadline-Date.now())}
@@ -250,14 +249,21 @@ function open(preferred,opts={}){
   stop();
   picked=records.find(r=>r.id===course.value);
   parts=picked?memo.get(picked.id)||[]:[];
-  cursor=0;documentName.textContent=picked?.title||'Aucun cours dans cette sélection';documentName.title=documentName.textContent;alert(!picked?'Choisis un cours.':picked.seed?'Prêt à écouter.':'Cours local : non partageable depuis cet appareil.');buttons()
+  cursor=0;requestedPage=null;documentName.textContent=picked?.title||'Aucun cours dans cette sélection';documentName.title=documentName.textContent;alert(!picked?'Choisis un cours.':picked.seed?'Prêt à écouter.':'Cours local : non partageable depuis cet appareil.');buttons()
  }
  function options(id){
   const found=records.filter(r=>r.sem+'|'+r.ue===unit.value&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true}));
   course.replaceChildren(...found.map(r=>new Option(r.title,r.id)));
   if(found.some(r=>r.id===id))course.value=id;choose()
  }
+ const readAlong={'drive-1r5e7IKxqxyVOPAVFqMtm_zASQYzRyn6Y':[
+  'La discipline infirmière. Les théories de soins, les modèles conceptuels et le raisonnement clinique. Pourquoi un cadre théorique ? Il aide à comprendre une situation, à choisir ce qu’on observe et à expliquer ce qu’on fait. Dans les repères historiques, tu retrouveras Florence Nightingale et Léonie Chaptal. Regarde ensuite le tableau du vocabulaire. Un concept est une idée, comme l’autonomie. Une théorie relie plusieurs concepts pour expliquer un phénomène. Un modèle organise ces idées et oriente l’observation et l’action. En bas de page, tu retrouveras les quatre concepts centraux : la personne, la santé, l’environnement et le soin.',
+  'Six écoles, six éclairages. Le tableau distingue les besoins, l’interaction, les effets souhaités, la promotion de la santé, l’être humain unitaire et le caring, c’est-à-dire la manière de prendre soin. Regarde le cas de Madame X. Après une chute avec fracture, elle est inquiète et refuse de se lever. L’école des besoins invite à regarder sa mobilité, sa douleur et l’aide nécessaire. L’interaction invite à écouter ce qui rend le lever difficile. La promotion de la santé et le caring invitent à définir des objectifs avec elle et à s’appuyer sur ses ressources et ses priorités.',
+  'Henderson et Orem : autonomie et besoins. Chez Virginia Henderson, le but est d’aider une personne à réaliser les activités qu’elle ferait seule si elle avait la force, la volonté et les connaissances nécessaires. Sur cette page, tu vois les quatorze besoins. Pour chacun, demande-toi ce que la personne fait seule, ce qui lui est difficile et ce qui compte pour elle. Chez Dorothea Orem, l’idée centrale est la capacité à prendre soin de soi. L’aide infirmière répond à ce qui manque, sans se substituer à la personne quand elle peut agir. Dans le cas de Madame X, ne confonds pas le refus avec l’incapacité. Explore notamment la douleur, la peur et la compréhension du soin. Construis un objectif avec elle puis réévalue.',
+  'Du modèle à l’action infirmière. Suis les colonnes du schéma : observer, orienter sa pensée, analyser et décider, puis agir et évaluer. Concrètement, on part des observations et des paroles de la personne. On repère ses besoins et ses ressources, on fixe un objectif, on intervient puis on vérifie l’effet du soin. En bas de page, la trame reprend les quatre concepts : qui est la personne ? Quel est son état de santé et son vécu ? Qu’est-ce que son environnement facilite ou complique ? Quel soin proposer et comment l’évaluer ? Le modèle guide le raisonnement ; il ne remplace ni l’évaluation clinique ni un protocole.'
+ ]};
  async function documentText(r){
+  if(readAlong[r.id])return readAlong[r.id].flatMap((text,i)=>speechChunks(text).map(text=>({text,page:i})));
   if(!window.pdfjsLib)throw new Error('Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.');
   const source=await pdfSource(r);
   if(!source)throw new Error('Le PDF de ce cours n’est pas disponible pour la lecture vocale. Tu peux toujours l’ouvrir dans le classeur.');
@@ -268,9 +274,9 @@ function open(preferred,opts={}){
     const page=await pdf.getPage(p), data=await page.getTextContent();
     pages.push(cleanPdfPage(data,page.getViewport({scale:1}).height));
    }
-   const text=pages.filter(Boolean).join('. ');
-   if(text.length<80)throw new Error('Ce PDF n’a pas assez de texte lisible automatiquement. Ouvre-le dans le classeur.');
-   return speechChunks(text);
+   const text=pages.join(' ');
+   if(text.trim().length<80)throw new Error('Ce PDF n’a pas assez de texte lisible automatiquement. Ouvre-le dans le classeur.');
+   return pages.flatMap((text,page)=>speechChunks(text).map(text=>({text,page})));
   }finally{await pdf.destroy().catch(()=>{})}
  }
  async function nextInQueue(id){
@@ -292,19 +298,49 @@ function open(preferred,opts={}){
   }
   if(id===serial){stop();cursor=0;alert('Fin des cours disponibles.')}
  }
- function showCourse(r){
+ function showCourse(r,page=null){
   if(!r)return;
-  if(state.pages[state.at]?.kind==='pdfpage'&&currentDoc()?.id===r.id)return;
-  state.sem=r.sem;state.bind=r.type==='FICHE'?'A5':'A4';state.search='';
-  document.querySelector('#searchBox').value='';state.at=0;persist();refresh();jumpDoc(r.id);
-  if(state.pages[state.at+1]?.kind==='pdfpage')gotopage(state.at+1,'next');
-  sheet.scrollIntoView({block:'start'});
+  const shown=state.pages[state.at];
+  if(shown?.kind==='pdfpage'&&shown.id===r.id&&(page===null||shown.p===page))return;
+  movingViewer=true;
+  try{
+   if(currentDoc()?.id!==r.id){
+    state.sem=r.sem;state.bind=r.type==='FICHE'?'A5':'A4';state.search='';
+    document.querySelector('#searchBox').value='';state.at=0;persist();refresh();jumpDoc(r.id);
+   }
+   const index=state.pages.findIndex(p=>p.kind==='pdfpage'&&p.id===r.id&&p.p===(page??0));
+   if(index>=0&&index!==state.at)gotopage(index,index<state.at?'prev':'next');
+  }finally{movingViewer=false}
+ }
+ function viewerChanged(){
+  if(movingViewer||!picked)return;
+  const page=state.pages[state.at];
+  if(page?.id!==picked.id){
+   if(speaking||loading){stop();alert('Lecture en pause : le document affiché a changé.')}
+   return;
+  }
+  if(!follow.checked||page.kind!=='pdfpage')return;
+  if(!parts.length){requestedPage=page.p;return}
+  if(parts[cursor]?.page===page.p)return;
+  const target=parts.findIndex(p=>p.page===page.p);
+  const resume=speaking;
+  stop({keepSleep:resume});
+  requestedPage=page.p;
+  if(target<0){alert('Pas de texte à lire sur cette page.');return}
+  cursor=target;requestedPage=null;buttons();
+  if(resume){speaking=true;buttons();say(++serial)}else alert('Page '+(page.p+1)+' sélectionnée.');
+ }
+ function playFromPage(){
+  if(requestedPage===null)return true;
+  const target=parts.findIndex(p=>p.page===requestedPage);
+  if(target<0){stop();alert('Pas de texte à lire sur cette page. Tourne la page ou reviens au début.');return false}
+  cursor=target;requestedPage=null;return true;
  }
  async function naturalSay(id,remaining){
   const voice=voiceSelect.value,index=cursor;
   try{
    if(!audioContext)throw Error('Le son n’a pas été activé.');
-   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,parts[index]);
+   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,parts[index].text);
    const wave=await pending;
    if(id!==serial||!speaking)return;
    const buffer=await audioContext.decodeAudioData(wave);
@@ -313,22 +349,23 @@ function open(preferred,opts={}){
    alert('UE '+picked.ue+' · passage '+(index+1)+' sur '+parts.length+remaining);
    const source=audioContext.createBufferSource();
    source.buffer=buffer;source.playbackRate.value=Number(rate.value);source.connect(audioContext.destination);
-   source.onended=()=>{if(id===serial&&speaking){naturalSource=null;cursor++;setTimeout(()=>say(id),/[.!?]$/.test(parts[index])?165:50)}};
+   source.onended=()=>{if(id===serial&&speaking){naturalSource=null;cursor++;setTimeout(()=>say(id),/[.!?]$/.test(parts[index].text)?165:50)}};
    naturalSource=source;source.start();
-   if(index+1<parts.length){const promise=renderNatural(voice,parts[index+1]);promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
+   if(index+1<parts.length){const promise=renderNatural(voice,parts[index+1].text);promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
   }catch{if(id===serial){stop();setExpanded(true);alert('La voix choisie n’a pas démarré. Réessaie ou choisis la voix de la tablette.')}}
  }
  function say(id){
   if(id!==serial||!speaking)return;
   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
   if(cursor>=parts.length){if(deadline||queueUE){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
-  const remaining=deadline?' · arrêt dans '+Math.max(1,Math.ceil((deadline-Date.now())/60000))+' min':'';
+  if(follow.checked)showCourse(picked,parts[cursor].page);
+  const remaining=' · page '+(parts[cursor].page+1)+(deadline?' · arrêt dans '+Math.max(1,Math.ceil((deadline-Date.now())/60000))+' min':'');
   if(modelVoices[voiceSelect.value]){
    if(!lookahead)alert('Préparation de la voix… Le premier chargement peut prendre un moment.');
    void naturalSay(id,remaining);return;
   }
   if(!engine||!window.SpeechSynthesisUtterance){stop();alert('Voix de la tablette indisponible.');return}
-  const u=new SpeechSynthesisUtterance(parts[cursor]);u.lang='fr-FR';u.rate=Number(rate.value);
+  const u=new SpeechSynthesisUtterance(parts[cursor].text);u.lang='fr-FR';u.rate=Number(rate.value);
   const voices=voicesFr();const v=voices.find(x=>(x.voiceURI||x.name)===voiceSelect.value)||voices.find(x=>x.localService&&/naturel|natural|premium|enhanced/i.test(x.name))||voices.find(x=>x.localService&&x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices[0];if(v)u.voice=v;u.pitch=1;
   alert('UE '+picked.ue+' · en écoute · passage '+(cursor+1)+' sur '+parts.length+remaining);
   u.onstart=()=>{spokenRetries=0};
@@ -343,21 +380,23 @@ function open(preferred,opts={}){
   if(modelVoices[voiceSelect.value]){
    try{audioContext??=new AudioContext();void audioContext.resume().catch(()=>{});}catch{}
   }
-  if(!cursor){showCourse(r);setExpanded(false)}
-  if(parts.length){speaking=true;buttons();if(!deadline)sleep();say(id);return}
+  const shown=state.pages[state.at];
+  if(!cursor&&follow.checked&&shown?.kind==='pdfpage'&&shown.id===r.id)requestedPage??=shown.p;
+  showCourse(r,follow.checked?(requestedPage??parts[cursor]?.page??null):null);setExpanded(false);
+  if(parts.length){if(!playFromPage())return;speaking=true;buttons();if(!deadline)sleep();say(id);return}
   loading=true;buttons();alert('Préparation du texte du cours…');
   try{
    const fresh=await documentText(r);
    if(id!==serial)return;
    if(!fresh.length)throw new Error('Aucun passage audio disponible pour ce cours.');
-   parts=fresh;memo.set(r.id,fresh);loading=false;buttons();
+   parts=fresh;memo.set(r.id,fresh);loading=false;buttons();if(!playFromPage())return;
    if(auto||modelVoices[voiceSelect.value]){speaking=true;buttons();if(!deadline)sleep();say(id)}
    else alert('Cours prêt. Appuie sur Lecture pour lancer la voix.');
   }catch(e){if(id===serial){if(auto&&queueUE){loading=false;speaking=true;if(!deadline)sleep();void nextInQueue(id)}else{stop();alert(e.message||'Impossible de préparer ce cours.')}}}
  }
  play.onclick=()=>start();
  pause.onclick=()=>{stop({keepSleep:true});alert('En pause. Le passage en cours reprendra au début.')};
- reset.onclick=()=>{stop();cursor=0;alert('Retour au début. Appuie sur Lecture.')};
+ reset.onclick=()=>{stop();cursor=0;requestedPage=0;showCourse(picked,0);alert('Retour au début. Appuie sur Lecture.')};
  unit.onchange=()=>options();course.onchange=choose;
  voiceSelect.onchange=()=>{const was=speaking||loading;stop({keepSleep:was});dropVoiceWorker();try{localStorage.setItem('ifsi-audio-voice',voiceSelect.value)}catch{}if(was)void start(true);else alert('Timbre sélectionné. Appuie sur Lecture.')};
  formats.onchange=()=>{format=formats.value;const valid=groups.filter(g=>records.some(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)));const oldUnit=unit.value;unit.replaceChildren(...valid.map(g=>new Option(g.replace('|',' · UE '),g)));if(valid.includes(oldUnit))unit.value=oldUnit;options();if(!valid.length)alert('Aucun document de ce format.')};
@@ -370,7 +409,7 @@ function open(preferred,opts={}){
   if(kind==='play'){void start(true);return}
   if(kind==='pause'){pause.onclick();return}
   if(kind==='stop'){stop();cursor=0;alert('Lecture arrêtée.');return}
-  if(kind==='restart'){stop();cursor=0;void start(true);return}
+  if(kind==='restart'){stop();cursor=0;requestedPage=0;void start(true);return}
   if(kind==='timer'){timer.value=String(val);timer.onchange();if(!speaking)alert(val?'Minuteur réglé sur '+val+' min. Lance la lecture quand tu veux.':'Minuteur désactivé.');return}
   if(kind==='rate'){rate.value=val;if(speaking){stop({keepSleep:true});void start(true)}alert('Vitesse '+Number(val).toLocaleString('fr-FR')+'×.');return}
   if(kind==='course'){const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
