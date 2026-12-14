@@ -67,33 +67,42 @@
     ['Tachypnée', 'Fréquence respiratoire supérieure à la valeur attendue selon le contexte.'],
     ['Tension artérielle', 'Pression exercée par le sang sur la paroi des artères.']
   ];
+  const lexIndexURL='./lexiques/index-nabm-106.json';
+  let lexIndexData;
   function glossaryModule() {
     const expanded = Array.isArray(window.IFSI_LEXICON) && window.IFSI_LEXICON.length > 30;
     const source = expanded
       ? window.IFSI_LEXICON
       : dictionary.map(([term,definition]) => ({term,definition,category:'Notions fondamentales'}));
     const entries = [...source].sort((a,b) => a.term.localeCompare(b.term,'fr',{sensitivity:'base'}));
-    const categories = [...new Set(entries.map(x=>x.category))].sort((a,b)=>a.localeCompare(b,'fr'));
+    const officialCategory='Actes de biologie · index officiel NABM';
+    const categories = [...new Set([...entries.map(x=>x.category),officialCategory])].sort((a,b)=>a.localeCompare(b,'fr'));
+    const examCategory=t=>/(?:examens et biologie|bilans sanguins|imagerie|explorations|endoscopies|prélèvements|hémostase)/i.test(t);
+    const lexNorm=v=>norm(String(v||'').replace(/œ/gi,'oe').replace(/æ/gi,'ae').replace(/[₀-₉]/g,c=>String('₀₁₂₃₄₅₆₇₈₉'.indexOf(c))));
+    const lexWords=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/gi,'oe').toLowerCase().match(/[a-z0-9]+/g)||[];
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
     const options = (items,allLabel) =>
       '<option value="">' + E(allLabel) + '</option>' +
       items.map(s=>'<option value="'+E(s)+'">'+E(s)+'</option>').join('');
     showModal(
       '<h2>Lexique infirmier A–Z · S1 à S6 et stages</h2>' +
-      '<p><b>'+entries.length+' termes</b> : observations, pathologies, médicaments, dispositifs, urgences, psychiatrie, gériatrie, pédiatrie et vocabulaire des stages.</p>' +
+      '<p><b>'+entries.length+' définitions</b> et un index officiel des actes de biologie. Recherche un examen, un bilan, une pathologie ou un sigle.</p>' +
       '<p>Lexique pédagogique complémentaire : les thèmes facilitent les révisions, mais ne correspondent pas à une répartition officielle par semestre. Les définitions restent synthétiques.</p>' +
-      '<label class="module-search-label" for="lexQuery">Rechercher un terme, un sigle ou une définition' +
-      '<input id="lexQuery" type="search" autocomplete="off" placeholder="Ex. dyspnée, RAI, ACR, Glasgow…"></label>' +
+      '<label class="module-search-label" for="lexQuery">Rechercher un terme, un sigle ou un code NABM' +
+      '<input id="lexQuery" type="search" autocomplete="off" placeholder="Ex. bilan martial, R A I, 1141, scanner…"></label>' +
       '<div class="lex-filters" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0">' +
       '<label>Thème<select id="lexCategory">'+options(categories,'Tous les thèmes')+'</select></label>' +
       '<label>Première lettre<select id="lexLetter">'+options(alphabet,'Toutes les lettres')+'</select></label>' +
-      '<label>Type<select id="lexKind"><option value="">Tous les termes</option><option value="abbrev">Sigles et abréviations</option></select></label>' +
+      '<label>Type<select id="lexKind"><option value="">Tous les termes</option><option value="exams">Examens et bilans</option><option value="pathologies">Pathologies</option><option value="abbrev">Sigles et abréviations</option></select></label>' +
       '</div>' +
+      '<p id="lexIndexStatus" style="font-size:12px"></p>' +
       '<p id="lexCount" aria-live="polite"></p>' +
       '<div class="glossary-list" id="lexResults"></div>' +
       '<div style="text-align:center;margin:12px"><button type="button" class="btn" id="lexMore" style="display:none">Afficher 75 termes supplémentaires</button></div>' +
       '<p style="font-size:11px">Une définition ne remplace ni un protocole de service, ni une prescription, ni une évaluation clinique. Le vocabulaire peut varier selon les établissements. ' +
-      '<a href="https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000053568913" target="_blank" rel="noopener noreferrer">Référentiel IDE 2026</a>.</p>' +
+      '<a href="https://www.ameli.fr/assure/sante/examen/analyse/lire-resultats-prise-sang" target="_blank" rel="noopener noreferrer">Bilans sanguins : Assurance Maladie</a> · ' +
+      '<a href="https://www.data.gouv.fr/datasets/codage-nomenclature-nabm" target="_blank" rel="noopener noreferrer">Source NABM : Assurance Maladie, licence ouverte Etalab 2.0</a> · ' +
+      '<a href="https://bulletins-officiels.social.gouv.fr/classification-statistique-internationale-des-maladies-et-des-problemes-de-sante-connexes-cim-10-fr-usage-pmsi-volume-1-annexe-darrete-paru-au-jo" target="_blank" rel="noopener noreferrer">Classification officielle des diagnostics (CIM-10 FR)</a>.</p>' +
       closeButton
     );
     attachClose();
@@ -104,11 +113,13 @@
     const root=document.querySelector('#lexResults');
     const counter=document.querySelector('#lexCount');
     const more=document.querySelector('#lexMore');
-    let limit=75;
-    const entriesIndex=entries.map(d=>({
-      d, title:norm(d.term), aliases:(d.aliases||[]).map(norm),
-      content:norm([d.term,d.definition,d.category,...(d.aliases||[])].join(' '))
-    }));
+    let limit=75, officialIndex=[];
+    const indexStatus=document.querySelector('#lexIndexStatus');
+    const index=d=>{
+      const text=[d.term,d.definition,...(d.aliases||[])].join(' ');
+      return {d,title:lexNorm(d.term),aliases:(d.aliases||[]).map(lexNorm),words:new Set(lexWords(text)),text:lexNorm(text)};
+    };
+    const entriesIndex=entries.map(index);
     const clearFilters=document.createElement('button');
     clearFilters.type='button';clearFilters.className='pill';clearFilters.textContent='Enlever les filtres';
     clearFilters.onclick=()=>{cat.value=letter.value=kind.value='';update(true);q.focus()};
@@ -120,22 +131,40 @@
     };
     function update(reset=false) {
       if(reset)limit=75;
-      const needle=norm(q.value), shortcut=norm(q.value.replace(/^\s*(?:test|examen|dosage)\s+(?:d[e’']\s*)?/i,''));
-      const score=e=>!needle?0 : e.title===needle||e.title===shortcut?0 :
-        e.aliases.includes(needle)||e.aliases.includes(shortcut)?1 :
-        e.title.startsWith(needle)?2 : e.content.includes(needle)?3 : -1;
-      const filtered=entriesIndex.map(e=>({d:e.d,rank:score(e)})).filter(({d,rank})=>
+      const needle=lexNorm(q.value), shortcut=lexNorm(q.value.replace(/^\s*(?:test|examen|dosage|code|nabm)\s+(?:d[e’']\s*)?/i,''));
+      const queryWords=lexWords(q.value).filter(w=>w.length>2&&!['des','les','une','pour','avec','dans','dosage','examen','test','nabm','code'].includes(w));
+      const shortNeedle=shortcut||needle;
+      const score=e=>{
+        if(!needle)return 0;
+        const d=e.d;
+        if(d.code&&(d.code===shortNeedle||String(Number(d.code))===shortNeedle))return 0;
+        const offset=d.code?8:0;
+        if(e.title===needle||e.title===shortNeedle)return offset;
+        if(e.aliases.includes(needle)||e.aliases.includes(shortNeedle))return 1+offset;
+        if(e.title.startsWith(shortNeedle))return 2+offset;
+        if(e.words.has(shortNeedle)||e.text.includes(needle)&&needle.length>=4||
+           queryWords.length>=2&&queryWords.every(w=>e.words.has(w)))return 3+offset;
+        return -1;
+      };
+      const pathCat=t=>/^(?:pathologies|neurologie$|respiratoire$|cardiologie|rhumatologie|dermatologie|endocrino et|rénal et|digestif et|ophtalmologie|oncologie)/i.test(t);
+      const allIndices=(needle||cat.value===officialCategory||kind.value==='exams')?[...entriesIndex,...officialIndex]:entriesIndex;
+      const results=allIndices.map(e=>({d:e.d,rank:score(e)})).filter(({d,rank})=>
         rank>=0 &&
         (!cat.value || d.category===cat.value) &&
-        (!letter.value || norm(d.term)[0]===letter.value.toLowerCase()) &&
-        (!kind.value || abbr(d.term) || (d.aliases||[]).some(abbr))
-      ).sort((a,b)=>a.rank-b.rank).map(({d})=>d);
+        (!letter.value || lexNorm(d.term)[0]===letter.value.toLowerCase()) &&
+        (!kind.value ||
+          kind.value==='abbrev'&&!d.code&&(abbr(d.term)||(d.aliases||[]).some(abbr)) ||
+          kind.value==='exams'&&(d.code||examCategory(d.category)) ||
+          kind.value==='pathologies'&&pathCat(d.category))
+      );
+      const filtered=results.sort((a,b)=>a.rank-b.rank).map(({d})=>d);
       clearFilters.hidden=!(cat.value||letter.value||kind.value);
       counter.textContent=filtered.length+' résultat'+(filtered.length>1?'s':'')+
         (filtered.length>limit?' · '+limit+' affichés':'');
       root.innerHTML=filtered.slice(0,limit).map(d =>
         '<div class="glossary-item"><b>'+E(d.term)+'</b>'+
         '<span>'+E(d.definition)+'</span>'+
+        (d.aliases?.length&&!d.code?'<small>Aussi recherché sous : '+E(d.aliases.join(' · '))+'</small>':'')+
         '<small>'+E(d.category)+'</small></div>'
       ).join('') || '<p>Aucun terme trouvé. Essaie un autre mot ou enlève un filtre.</p>';
       more.style.display=filtered.length>limit?'inline-block':'none';
@@ -146,7 +175,18 @@
     kind.onchange=()=>update(true);
     more.onclick=()=>updateLimit();
     function updateLimit(){limit+=75;update(false)}
+    const loadOfficial=async()=>{
+      indexStatus.textContent='Chargement de l’index des actes de biologie…';
+      try{
+        lexIndexData??=fetch(lexIndexURL).then(r=>{if(!r.ok)throw Error('NABM');return r.json()}).catch(e=>{lexIndexData=null;throw e;});
+        const data=await lexIndexData;if(!q.isConnected)return;
+        officialIndex=data.entries.map(([code,term])=>index({term,code,definition:'Code NABM '+code+' · Libellé officiel de l’Assurance Maladie, pas une définition clinique.',category:officialCategory,aliases:[code,'NABM '+code]}));
+        indexStatus.textContent=data.entries.length+' libellés officiels de biologie · NABM '+data.version+'.';
+        update();
+      }catch{if(q.isConnected){indexStatus.textContent='Index officiel indisponible. Les définitions restent consultables.';}}
+    };
     update();
+    void loadOfficial();
   }
   function visualModule() {
     showModal('<h2>Fiches A5 et cours A4 par UE</h2><p>Choisis un support pour l’ouvrir. L’organisation est commune à toutes les personnes utilisant le lien publié.</p><div class="module-results" id="moduleResults"></div>' + closeButton);
