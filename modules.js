@@ -105,6 +105,14 @@
     const counter=document.querySelector('#lexCount');
     const more=document.querySelector('#lexMore');
     let limit=75;
+    const entriesIndex=entries.map(d=>({
+      d, title:norm(d.term), aliases:(d.aliases||[]).map(norm),
+      content:norm([d.term,d.definition,d.category,...(d.aliases||[])].join(' '))
+    }));
+    const clearFilters=document.createElement('button');
+    clearFilters.type='button';clearFilters.className='pill';clearFilters.textContent='Enlever les filtres';
+    clearFilters.onclick=()=>{cat.value=letter.value=kind.value='';update(true);q.focus()};
+    counter.after(clearFilters);
     const abbr = t => {
       const first = t.split(' ')[0];
       return /^[A-ZÀ-Ý0-9₂]{2,9}$/.test(first) &&
@@ -112,13 +120,17 @@
     };
     function update(reset=false) {
       if(reset)limit=75;
-      const needle=norm(q.value);
-      const filtered=entries.filter(d =>
-        (!needle || norm([d.term,d.definition,d.category].join(' ')).includes(needle)) &&
+      const needle=norm(q.value), shortcut=norm(q.value.replace(/^\s*(?:test|examen|dosage)\s+(?:d[e’']\s*)?/i,''));
+      const score=e=>!needle?0 : e.title===needle||e.title===shortcut?0 :
+        e.aliases.includes(needle)||e.aliases.includes(shortcut)?1 :
+        e.title.startsWith(needle)?2 : e.content.includes(needle)?3 : -1;
+      const filtered=entriesIndex.map(e=>({d:e.d,rank:score(e)})).filter(({d,rank})=>
+        rank>=0 &&
         (!cat.value || d.category===cat.value) &&
         (!letter.value || norm(d.term)[0]===letter.value.toLowerCase()) &&
-        (!kind.value || abbr(d.term))
-      );
+        (!kind.value || abbr(d.term) || (d.aliases||[]).some(abbr))
+      ).sort((a,b)=>a.rank-b.rank).map(({d})=>d);
+      clearFilters.hidden=!(cat.value||letter.value||kind.value);
       counter.textContent=filtered.length+' résultat'+(filtered.length>1?'s':'')+
         (filtered.length>limit?' · '+limit+' affichés':'');
       root.innerHTML=filtered.slice(0,limit).map(d =>
