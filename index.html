@@ -211,20 +211,22 @@ function open(preferred,opts={}){
  const status=make('p',{className:'audio-current'});status.setAttribute('role','status');
  const follow=make('input',{type:'checkbox',checked:true,id:'ifsiAudioFollow'});
  const followLabel=make('label',{},' Suivre la page lue');followLabel.prepend(follow);
+ const continuous=make('input',{type:'checkbox',checked:true,id:'ifsiAudioContinuous'});
+ const continuousLabel=make('label',{},' Enchaîner les cours et les UE');continuousLabel.prepend(continuous);
  const documentName=make('p',{className:'audio-current'});
  const alert=t=>{status.textContent=t;status.title=t};
  const config=make('div',{className:'audio-options',id:'ifsiAudioOptions'});
- config.append(field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Timbre de la voix',voiceSelect),field('Vitesse',rate),field('Minuteur sommeil',timer),followLabel,reset,read,share,modalMic,guide);
+ config.append(field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Timbre de la voix',voiceSelect),field('Vitesse',rate),field('Minuteur sommeil',timer),followLabel,continuousLabel,reset,read,share,modalMic,guide);
  function setExpanded(expand){config.hidden=!expand;settings.setAttribute('aria-expanded',String(expand));}
  settings.setAttribute('aria-controls',config.id);settings.onclick=()=>setExpanded(config.hidden);setExpanded(!opts.autoplay);
  sheet.append(controls,documentName,status,config);
  document.querySelector('.workspace').before(sheet);
  let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
- let naturalSource=null, lookahead=null, movingViewer=false, requestedPage=null;
+ let naturalSource=null, lookahead=null, movingViewer=false, requestedPage=null, preparedNext=null;
  const memo=new Map();
  function buttons(){play.disabled=speaking||loading||!picked;play.textContent=cursor?'Reprendre':'Lecture';pause.disabled=!speaking&&!loading;share.disabled=!picked?.seed;read.disabled=!picked}
  function timerStop(){clearTimeout(sleepId);sleepId=0;deadline=0}
- function stop({keepSleep=false}={}){serial++;speaking=false;loading=false;engine?.cancel();if(naturalSource){naturalSource.onended=null;try{naturalSource.stop()}catch{}naturalSource=null}lookahead=null;if(!keepSleep)timerStop();buttons()}
+ function stop({keepSleep=false}={}){serial++;speaking=false;loading=false;engine?.cancel();if(naturalSource){naturalSource.onended=null;try{naturalSource.stop()}catch{}naturalSource=null}lookahead=null;preparedNext=null;if(!keepSleep)timerStop();buttons()}
  const api={close(){engine?.removeEventListener?.('voiceschanged',chooseVoices);window.removeEventListener('pagehide',onHide);document.removeEventListener('ifsi-page-changed',viewerChanged);stop();sheet.remove();if(activeAudio===api)activeAudio=null;}};
  close.onclick=()=>api.close();
  const onHide=()=>{stop();dropVoiceWorker()};
@@ -291,24 +293,41 @@ function open(preferred,opts={}){
    return pages.flatMap((text,page)=>speechChunks(text).map(text=>({text,page})));
   }finally{await pdf.destroy().catch(()=>{})}
  }
- async function nextInQueue(id){
-  const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));
-  const from=ordered.findIndex(r=>r.id===picked?.id);
-  for(const next of ordered.slice(from+1)){
-   if(id!==serial||!speaking)return;
-   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
-   if(!deadline&&queueUE&&next.sem+'|'+next.ue!==queueUE){stop();alert('Fin de l’UE '+queueUE.split('|')[1]+'.');return}
-   picked=next;unit.value=next.sem+'|'+next.ue;
-   course.replaceChildren(...ordered.filter(r=>r.sem+'|'+r.ue===unit.value).map(r=>new Option(r.title,r.id)));
-   course.value=next.id;cursor=0;parts=[];lookahead=null;documentName.textContent=next.title;documentName.title=next.title;showCourse(next);buttons();
-   alert('UE '+next.ue+' · préparation du cours suivant…');
-   let fresh;
-   try{fresh=memo.get(next.id)||await documentText(next)}catch{continue}
-   if(id!==serial||!speaking)return;
-   if(!fresh?.length)continue;
-   parts=fresh;memo.set(next.id,fresh);say(id);return;
+ const orderedCourses=()=>records.filter(matchesFormat).sort((a,b)=>
+  a.ue.localeCompare(b.ue,'fr',{numeric:true})||
+  a.sem.localeCompare(b.sem,'fr',{numeric:true})||
+  a.title.localeCompare(b.title,'fr',{numeric:true})||
+  a.id.localeCompare(b.id));
+ function followingCourses(){
+  const ordered=orderedCourses(),i=ordered.findIndex(r=>r.id===picked?.id);
+  return i<0?[]:ordered.slice(i+1);
+ }
+ function prefetchNext(){
+  if(!continuous.checked||preparedNext)return;
+  const next=followingCourses()[0];
+  if(next){
+   const promise=memo.has(next.id)?Promise.resolve(memo.get(next.id)):documentText(next).catch(()=>null);
+   preparedNext={id:next.id,promise};
   }
-  if(id===serial){stop();cursor=0;alert('Fin des cours disponibles.')}
+ }
+ async function nextInQueue(id){
+  const following=followingCourses();
+  for(const next of following){
+   if(id!==serial||!speaking||!continuous.checked)break;
+   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
+   alert('UE '+next.ue+' · '+next.sem+' · préparation du cours suivant…');
+   let fresh;
+   try{fresh=preparedNext?.id===next.id?await preparedNext.promise:memo.get(next.id)||await documentText(next)}catch{continue}
+   if(id!==serial||!speaking)return;
+   if(!continuous.checked)break;
+   if(!fresh?.length)continue;
+   picked=next;unit.value=next.sem+'|'+next.ue;
+   course.replaceChildren(...orderedCourses().filter(r=>r.sem+'|'+r.ue===unit.value).map(r=>new Option(r.title,r.id)));
+   course.value=next.id;cursor=0;requestedPage=null;parts=fresh;lookahead=null;preparedNext=null;
+   documentName.textContent=next.title;documentName.title=next.title;showCourse(next,0);buttons();
+   memo.set(next.id,fresh);say(id);return;
+  }
+  if(id===serial){stop();cursor=0;alert(continuous.checked?'Fin des cours disponibles.':'Cours terminé.')}
  }
  function showCourse(r,page=null){
   if(!r)return;
@@ -369,7 +388,8 @@ function open(preferred,opts={}){
  function say(id){
   if(id!==serial||!speaking)return;
   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
-  if(cursor>=parts.length){if(deadline||queueUE){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
+  if(cursor>=parts.length){if(continuous.checked){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
+  if(cursor>=parts.length-3)prefetchNext();
   if(follow.checked)showCourse(picked,parts[cursor].page);
   const remaining=' · page '+(parts[cursor].page+1)+(deadline?' · arrêt dans '+Math.max(1,Math.ceil((deadline-Date.now())/60000))+' min':'');
   if(modelVoices[voiceSelect.value]){
@@ -404,7 +424,7 @@ function open(preferred,opts={}){
    parts=fresh;memo.set(r.id,fresh);loading=false;buttons();if(!playFromPage())return;
    if(auto||modelVoices[voiceSelect.value]){speaking=true;buttons();if(!deadline)sleep();say(id)}
    else alert('Cours prêt. Appuie sur Lecture pour lancer la voix.');
-  }catch(e){if(id===serial){if(auto&&queueUE){loading=false;speaking=true;if(!deadline)sleep();void nextInQueue(id)}else{stop();alert(e.message||'Impossible de préparer ce cours.')}}}
+  }catch(e){if(id===serial){if(auto&&queueUE&&continuous.checked){loading=false;speaking=true;if(!deadline)sleep();void nextInQueue(id)}else{stop();alert(e.message||'Impossible de préparer ce cours.')}}}
  }
  play.onclick=()=>start();
  pause.onclick=()=>{stop({keepSleep:true});alert('En pause. Le passage en cours reprendra au début.')};
@@ -424,7 +444,7 @@ function open(preferred,opts={}){
   if(kind==='restart'){stop();cursor=0;requestedPage=0;void start(true);return}
   if(kind==='timer'){timer.value=String(val);timer.onchange();if(!speaking)alert(val?'Minuteur réglé sur '+val+' min. Lance la lecture quand tu veux.':'Minuteur désactivé.');return}
   if(kind==='rate'){rate.value=val;if(speaking){stop({keepSleep:true});void start(true)}alert('Vitesse '+Number(val).toLocaleString('fr-FR')+'×.');return}
-  if(kind==='course'){const ordered=groups.flatMap(g=>records.filter(r=>r.sem+'|'+r.ue===g&&matchesFormat(r)).sort((a,b)=>a.title.localeCompare(b.title,'fr',{numeric:true})));const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
+  if(kind==='course'){const ordered=orderedCourses();const ix=ordered.findIndex(x=>x.id===picked?.id);const next=ordered[ix+val];if(!next){alert('Pas d’autre cours dans ce sens.');return}const resume=speaking;const keep=deadline;unit.value=next.sem+'|'+next.ue;options(next.id);if(resume){if(keep>Date.now()){deadline=keep;sleepId=setTimeout(()=>{stop();alert('Le minuteur a arrêté la lecture.')},keep-Date.now())}void start(true)}return}
   if(kind==='read'){read.onclick();return}
   if(kind==='share'){share.onclick();return}
  };
