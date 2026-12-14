@@ -93,12 +93,18 @@ function cleanPdfPage(data,height){
   if(y<34||y>height-34)continue;
   let row=rows.find(r=>Math.abs(r.y-y)<3);
   if(!row){row={y,parts:[]};rows.push(row)}
-  row.parts.push({x,w:item.width||0,t:item.str.trim()});
+  row.parts.push({x,w:item.width||0,t:item.str.trim(),gap:/^\s|\s$/.test(item.str)});
  }
  const lines=rows.sort((a,b)=>b.y-a.y).map(r=>{
-  let right=null,gaps=0;const out=[];
-  for(const a of r.parts.sort((a,b)=>a.x-b.x)){if(right!==null&&a.x-right>25)gaps++;out.push(a.t);right=a.x+a.w}
-  return {text:out.join(' ').replace(/\s+/g,' '),gaps};
+  let right=null,gaps=0,text='',previous=null;
+  for(const a of r.parts.sort((a,b)=>a.x-b.x)){
+   const space=right===null?0:a.x-right;
+   if(space>25)gaps++;
+   const glyph=a.w/Math.max(1,a.t.length);
+   const adjacent=previous&&space<=Math.max(.7,glyph*.36)&&!previous.gap&&!a.gap;
+   text+=(previous&&!adjacent?' ':'')+a.t;right=a.x+a.w;previous=a;
+  }
+  return {text:text.replace(/\s+/g,' '),gaps};
  });
  const result=[];
  let inTable=false, credits=false;
@@ -116,9 +122,10 @@ function cleanPdfPage(data,height){
    inTable=false;
   }
   if(!l.text||/^\d+(?:\s*[/–-]\s*\d+)?$/.test(l.text)||/^page\s+\d+/i.test(l.text))continue;
-  result.push(l.text);
+  const heading=/^[\d.\s–—-]*[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\d \-'’/.:()]{7,}$/.test(l.text)&&l.text.length<145;
+  result.push(heading?l.text.replace(/[A-ZÀ-ÖØ-Þ]+/g,w=>w.length<4&&!/^(?:ET|OU|DE|DU|DES|LE|LA|LES|EN|AU|AUX|UN|UNE|SUR|PAR|SOUS)$/.test(w)||/^(?:ABCDE|EHPAD|SMUR|ANSM|COVID|VIH|BPCO|RCP|CPAM|IFSI|PHMB)$/.test(w)?w:w.toLocaleLowerCase('fr-FR')).replace(/[.:]$/,'')+'.':l.text);
  }
- return result.join(' ').replace(/([a-zà-ÿ])-\s+([a-zà-ÿ])/gi,'$1$2');
+ return result.join(' ').replace(/(?:Patrick\s+)?[kc]ar[cs][eé]nt[iy]/gi,'').replace(/([a-zà-ÿ])-\s+([a-zà-ÿ])/gi,'$1$2');
 }
 function speechChunks(text){
  return (text.match(/[^.!?;]+[.!?;]*/g)||[]).flatMap(s=>s.trim().match(/.{1,190}(?:\s|$)|\S+/g)||[]).map(s=>s.trim()).filter(Boolean);
@@ -152,6 +159,10 @@ function open(preferred,opts={}){
  for(const [k,v] of [['0','Désactivé'],['10','10 minutes'],['20','20 minutes'],['30','30 minutes'],['45','45 minutes'],['60','1 heure'],['120','2 heures'],['180','3 heures']])timer.add(new Option(v,k));
  for(const g of groups){const [sem,ue]=g.split('|');unit.add(new Option(sem+' · UE '+ue+(UE_NAMES[ue]?' — '+UE_NAMES[ue]:''),g))}
  const formats=make('select',{id:'ifsiAudioFormat'});for(const [v,t] of [['A4','Cours A4'],['A5','Fiches A5'],['tous','A4 et A5']])formats.add(new Option(t,v));formats.value=format;
+ const voiceSelect=make('select',{id:'ifsiAudioVoice'});
+ const voicesFr=()=>engine.getVoices().filter(v=>v.lang.toLowerCase().startsWith('fr'));
+ const chooseVoices=()=>{const chosen=voiceSelect.value;const list=voicesFr();voiceSelect.replaceChildren(new Option('Français automatique',''),...list.map(v=>new Option(v.name,v.voiceURI||v.name)));if(list.some(v=>(v.voiceURI||v.name)===chosen))voiceSelect.value=chosen;};
+ chooseVoices();engine.addEventListener?.('voiceschanged',chooseVoices);
  const field=(title,input)=>{const label=make('label',{},title);label.style.cssText='display:grid;gap:5px;font-weight:650;min-width:0';input.className='pill';input.style.cssText='min-height:44px;width:100%;font-size:1rem';label.append(input);return label};
  const button=(label,primary=false)=>make('button',{className:'pill'+(primary?' main':''),type:'button',style:'min-height:44px;font-size:1rem'},label);
  const play=button('Lecture',true), pause=button('Pause'), reset=button('Revenir au début'), share=button('Copier le lien du cours'), read=button('Voir dans le classeur');
@@ -162,7 +173,7 @@ function open(preferred,opts={}){
  controls.append(play,pause,reset,read,share,modalMic,guide);
  const status=make('p',{style:'margin:0;color:#435d66;min-height:1.55em'});status.setAttribute('role','status');
  const alert=t=>{status.textContent=t};
- sheet.append(heading,help,field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Vitesse',rate),field('Minuteur sommeil',timer),controls,status);
+ sheet.append(heading,help,field('Format',formats),field('Semestre et UE',unit),field('Document',course),field('Voix française',voiceSelect),field('Vitesse',rate),field('Minuteur sommeil',timer),controls,status);
  showModal('<button id="closeModal" class="pill" type="button" aria-label="Fermer le lecteur">Fermer</button><div id="ifsiAudioMount"></div>');
  const layer=document.querySelector('#modalLayer'),mount=document.querySelector('#ifsiAudioMount');mount.append(sheet);
  let picked=null, parts=[], cursor=0, serial=0, speaking=false, loading=false, deadline=0, sleepId=0, queueUE=opts.queueUE||'', spokenRetries=0;
@@ -170,7 +181,7 @@ function open(preferred,opts={}){
  function buttons(){play.disabled=speaking||loading||!picked;pause.disabled=!speaking&&!loading;share.disabled=!picked?.seed;read.disabled=!picked}
  function timerStop(){clearTimeout(sleepId);sleepId=0;deadline=0}
  function stop({keepSleep=false}={}){serial++;speaking=false;loading=false;engine.cancel();if(!keepSleep)timerStop();buttons()}
- const api={close(){observer.disconnect();stop();if(activeAudio===api)activeAudio=null;}};
+ const api={close(){observer.disconnect();engine.removeEventListener?.('voiceschanged',chooseVoices);stop();if(activeAudio===api)activeAudio=null;}};
  activeAudio=api;
  const observer=new MutationObserver(()=>{if(!layer.contains(sheet))api.close()});
  observer.observe(layer,{childList:true});
@@ -243,11 +254,11 @@ function open(preferred,opts={}){
   if(deadline&&Date.now()>=deadline){stop();alert('Le minuteur a arrêté la lecture.');return}
   if(cursor>=parts.length){if(deadline||queueUE){void nextInQueue(id);return}stop();cursor=0;alert('Cours terminé.');return}
   const u=new SpeechSynthesisUtterance(parts[cursor]);u.lang='fr-FR';u.rate=Number(rate.value);
-  const voices=engine.getVoices();const v=voices.find(x=>x.localService&&x.lang.toLowerCase().startsWith('fr'))||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;
+  const voices=voicesFr();const v=voices.find(x=>(x.voiceURI||x.name)===voiceSelect.value)||voices.find(x=>x.localService&&/naturel|natural|premium|enhanced/i.test(x.name))||voices.find(x=>x.localService&&x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices[0];if(v)u.voice=v;u.pitch=1;
   const remaining=deadline?' · arrêt dans '+Math.max(1,Math.ceil((deadline-Date.now())/60000))+' min':'';
   alert('UE '+picked.ue+' · en écoute · passage '+(cursor+1)+' sur '+parts.length+remaining);
   u.onstart=()=>{spokenRetries=0};
-  u.onend=()=>{if(id===serial&&speaking){cursor++;say(id)}};
+  u.onend=()=>{if(id===serial&&speaking){cursor++;setTimeout(()=>say(id),/[.!?]$/.test(u.text)?165:50)}};
   const blocked=()=>{if(id===serial){stop();alert(spokenRetries++===0?'Texte prêt. Si la voix ne démarre pas, touche Lecture.':'Voix indisponible sur cet appareil. Vérifie la voix française de ton navigateur.')}};
   u.onerror=blocked;
   try{engine.speak(u)}catch{blocked()}
