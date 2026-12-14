@@ -132,6 +132,10 @@ function cleanPdfPage(data,height){
 function speechChunks(text){
  return (text.match(/[^.!?;]+[.!?;]*/g)||[]).flatMap(s=>s.trim().match(/.{1,190}(?:\s|$)|\S+/g)||[]).map(s=>s.trim()).filter(Boolean);
 }
+function pronounceCourse(text){
+ // Separate the letter names for engines that otherwise pronounce IDE as a word after an apostrophe.
+ return text.replace(/\bIDE\b/g,'i, dé, euh').replace(/\b(?:COMPRENDRE|FONDEMENTS|INFIRMIERS|COURANTS|PENSÉE|ÉCOLE|REPÈRE|THÉORICIENS|QUESTION|UTILE|SITUATION|AUTONOMIE|BESOINS|PASSER|PRATIQUE|DÉCIDER|ÉVALUER)\b/g,w=>w.toLocaleLowerCase('fr-FR'));
+}
 function sharedURL(record){
  const url=new URL(location.pathname,location.origin);
  if(record?.seed&&kinds.has(record.type)){url.searchParams.set('mode','audio');url.searchParams.set('cours',record.id)}
@@ -256,14 +260,22 @@ function open(preferred,opts={}){
   course.replaceChildren(...found.map(r=>new Option(r.title,r.id)));
   if(found.some(r=>r.id===id))course.value=id;choose()
  }
- const readAlong={'drive-1r5e7IKxqxyVOPAVFqMtm_zASQYzRyn6Y':[
-  'La discipline infirmière. Les théories de soins, les modèles conceptuels et le raisonnement clinique. Pourquoi un cadre théorique ? Il aide à comprendre une situation, à choisir ce qu’on observe et à expliquer ce qu’on fait. Dans les repères historiques, tu retrouveras Florence Nightingale et Léonie Chaptal. Regarde ensuite le tableau du vocabulaire. Un concept est une idée, comme l’autonomie. Une théorie relie plusieurs concepts pour expliquer un phénomène. Un modèle organise ces idées et oriente l’observation et l’action. En bas de page, tu retrouveras les quatre concepts centraux : la personne, la santé, l’environnement et le soin.',
-  'Six écoles, six éclairages. Le tableau distingue les besoins, l’interaction, les effets souhaités, la promotion de la santé, l’être humain unitaire et le caring, c’est-à-dire la manière de prendre soin. Regarde le cas de Madame X. Après une chute avec fracture, elle est inquiète et refuse de se lever. L’école des besoins invite à regarder sa mobilité, sa douleur et l’aide nécessaire. L’interaction invite à écouter ce qui rend le lever difficile. La promotion de la santé et le caring invitent à définir des objectifs avec elle et à s’appuyer sur ses ressources et ses priorités.',
-  'Henderson et Orem : autonomie et besoins. Chez Virginia Henderson, le but est d’aider une personne à réaliser les activités qu’elle ferait seule si elle avait la force, la volonté et les connaissances nécessaires. Sur cette page, tu vois les quatorze besoins. Pour chacun, demande-toi ce que la personne fait seule, ce qui lui est difficile et ce qui compte pour elle. Chez Dorothea Orem, l’idée centrale est la capacité à prendre soin de soi. L’aide infirmière répond à ce qui manque, sans se substituer à la personne quand elle peut agir. Dans le cas de Madame X, ne confonds pas le refus avec l’incapacité. Explore notamment la douleur, la peur et la compréhension du soin. Construis un objectif avec elle puis réévalue.',
-  'Du modèle à l’action infirmière. Suis les colonnes du schéma : observer, orienter sa pensée, analyser et décider, puis agir et évaluer. Concrètement, on part des observations et des paroles de la personne. On repère ses besoins et ses ressources, on fixe un objectif, on intervient puis on vérifie l’effet du soin. En bas de page, la trame reprend les quatre concepts : qui est la personne ? Quel est son état de santé et son vécu ? Qu’est-ce que son environnement facilite ou complique ? Quel soin proposer et comment l’évaluer ? Le modèle guide le raisonnement ; il ne remplace ni l’évaluation clinique ni un protocole.'
- ]};
+ const transcripts={'drive-1r5e7IKxqxyVOPAVFqMtm_zASQYzRyn6Y':'./audio/discipline-infirmiere-a4.json'};
  async function documentText(r){
-  if(readAlong[r.id])return readAlong[r.id].flatMap((text,i)=>speechChunks(text).map(text=>({text,page:i})));
+  if(transcripts[r.id]){
+   const release=window.__IFSI_RELEASE__?.sha||'verbatim-1';
+   const response=await fetch(transcripts[r.id]+'?v='+encodeURIComponent(release));
+   if(!response.ok)throw new Error('La transcription fidèle n’a pas pu être chargée. Réessaie dans quelques instants.');
+   const {pdf,pages,sha256}=await response.json();
+   if(r.filePath?.split('?')[0].split('/').pop()!==pdf||!Array.isArray(pages)||pages.length!==r.pageCount)throw new Error('La transcription ne correspond pas à cette version du PDF.');
+   const matchingPDF=await pdfSource(r);
+   if(!matchingPDF)throw new Error('Le PDF de ce cours est indisponible.');
+   if(window.crypto?.subtle){
+    const hash=await crypto.subtle.digest('SHA-256',await matchingPDF.arrayBuffer());
+    if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sha256)throw new Error('Le PDF a changé. La transcription doit être vérifiée avant lecture.');
+   }
+   return pages.flatMap((text,page)=>speechChunks(text).map(text=>({text,page})));
+  }
   if(!window.pdfjsLib)throw new Error('Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.');
   const source=await pdfSource(r);
   if(!source)throw new Error('Le PDF de ce cours n’est pas disponible pour la lecture vocale. Tu peux toujours l’ouvrir dans le classeur.');
@@ -340,7 +352,7 @@ function open(preferred,opts={}){
   const voice=voiceSelect.value,index=cursor;
   try{
    if(!audioContext)throw Error('Le son n’a pas été activé.');
-   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,parts[index].text);
+   const pending=lookahead?.index===index?lookahead.promise:renderNatural(voice,pronounceCourse(parts[index].text));
    const wave=await pending;
    if(id!==serial||!speaking)return;
    const buffer=await audioContext.decodeAudioData(wave);
@@ -351,7 +363,7 @@ function open(preferred,opts={}){
    source.buffer=buffer;source.playbackRate.value=Number(rate.value);source.connect(audioContext.destination);
    source.onended=()=>{if(id===serial&&speaking){naturalSource=null;cursor++;setTimeout(()=>say(id),/[.!?]$/.test(parts[index].text)?165:50)}};
    naturalSource=source;source.start();
-   if(index+1<parts.length){const promise=renderNatural(voice,parts[index+1].text);promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
+   if(index+1<parts.length){const promise=renderNatural(voice,pronounceCourse(parts[index+1].text));promise.catch(()=>{});lookahead={index:index+1,promise}}else lookahead=null;
   }catch{if(id===serial){stop();setExpanded(true);alert('La voix choisie n’a pas démarré. Réessaie ou choisis la voix de la tablette.')}}
  }
  function say(id){
@@ -365,7 +377,7 @@ function open(preferred,opts={}){
    void naturalSay(id,remaining);return;
   }
   if(!engine||!window.SpeechSynthesisUtterance){stop();alert('Voix de la tablette indisponible.');return}
-  const u=new SpeechSynthesisUtterance(parts[cursor].text);u.lang='fr-FR';u.rate=Number(rate.value);
+  const u=new SpeechSynthesisUtterance(pronounceCourse(parts[cursor].text));u.lang='fr-FR';u.rate=Number(rate.value);
   const voices=voicesFr();const v=voices.find(x=>(x.voiceURI||x.name)===voiceSelect.value)||voices.find(x=>x.localService&&/naturel|natural|premium|enhanced/i.test(x.name))||voices.find(x=>x.localService&&x.lang.toLowerCase()==='fr-fr')||voices.find(x=>x.lang.toLowerCase()==='fr-fr')||voices[0];if(v)u.voice=v;u.pitch=1;
   alert('UE '+picked.ue+' · en écoute · passage '+(cursor+1)+' sur '+parts.length+remaining);
   u.onstart=()=>{spokenRetries=0};
