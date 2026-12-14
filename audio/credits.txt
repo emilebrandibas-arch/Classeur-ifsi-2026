@@ -8,3 +8,8 @@ La fiche du modèle indique aussi une initialisation à partir du modèle Hi-Fi 
 Modèle français Tom (medium), Tjiho : https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/tom/medium/MODEL_CARD
 Sources du modèle Tom et licence AGPLv3 indiquée dans sa fiche : https://git.bksp.space/Tjiho/French-tts-model-piper
 Les modèles ne sont pas distribués avec le classeur ; seuls les enregistrements synthétisés de cette leçon le sont.
+
+Voix du lecteur principal : mêmes modèles Piper, calculés sur l’appareil.
+WASM et phonémiseur : https://github.com/diffusion-studio/vits-web
+ONNX Runtime : https://github.com/microsoft/onnxruntime
+Les dépendances et modèles sont téléchargés pour fonctionner localement ; le texte du cours n’est pas envoyé aux hébergeurs de ces fichiers.
