@@ -1,0 +1,146 @@
+[
+  {
+    "title": "Une parole soudain difficile",
+    "setting": "Unité de médecine, début de matinée",
+    "stem": "Au petit déjeuner, une personne adulte qui parlait normalement quelques minutes auparavant cherche soudain ses mots. Le coin de sa bouche paraît asymétrique. Elle agrippe le bras du fauteuil et semble inquiète. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : modification brutale de la parole et asymétrie faciale. Ces signes évoquent une urgence neurologique, sans établir à eux seuls le diagnostic.",
+      "Risques : aggravation neurologique, chute, difficulté de déglutition possible. La peur et l’effort pour se faire comprendre sont les réponses humaines à considérer.",
+      "Priorité : alerter immédiatement l’équipe selon la procédure du service et préciser quand la personne a été vue sans symptômes pour la dernière fois. Le délai compte.",
+      "Coordination : le référent infirmier et l’équipe médicale enclenchent la filière urgente. Transmettre les signes exacts, leur évolution et le repère horaire. Rester auprès de la personne si possible.",
+      "Réévaluation : observer et signaler toute évolution de la parole, de la vigilance ou de la motricité. Une amélioration n’annule pas l’alerte."
+    ]
+  },
+  {
+    "title": "Le retour de bloc qui change",
+    "setting": "Chirurgie, surveillance post-opératoire",
+    "stem": "Au retour de bloc, la personne répondait aisément et le pansement était sec. Pendant une nouvelle visite, elle paraît très pâle, dit avoir la tête qui tourne et une tache s’étend sous son pansement. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problèmes actuels : pâleur nouvelle, étourdissement et extension visible de la tache. Le saignement est une hypothèse prioritaire à signaler.",
+      "Risques : chute si elle se lève et dégradation circulatoire. Réponses humaines : inquiétude et besoin d’aide pour ne pas se mobiliser seule.",
+      "Priorité : interrompre le lever prévu et alerter sans attendre le référent infirmier. La combinaison des signes et leur progression justifient cette priorité.",
+      "Coordination : communiquer l’heure du retour, l’état initial, les changements et les observations disponibles ; l’équipe adapte la surveillance et sollicite le médecin selon le circuit du service.",
+      "Réévaluation : comparer la vigilance, les symptômes et les observations du pansement avec les données précédentes, puis transmettre les changements."
+    ]
+  },
+  {
+    "title": "Un départ qui s’accélère",
+    "setting": "Médecine respiratoire, sortie envisagée",
+    "stem": "Une personne suivie pour une maladie respiratoire chronique prépare ses affaires en vue de la sortie. Après avoir traversé la chambre, son essoufflement est plus marqué qu’à l’habitude et persiste en position assise. Elle parle par phrases très courtes et dit vouloir rentrer malgré tout. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problèmes actuels : dyspnée inhabituelle persistante et gêne à la parole. La maladie de fond ne suffit pas à expliquer ce changement.",
+      "Risques : aggravation respiratoire, fatigue et difficulté à faire face une fois seule. Réponse humaine : désir de rentrer, à entendre sans banaliser le symptôme.",
+      "Priorité : arrêter l’effort et demander immédiatement une évaluation par l’équipe avant de poursuivre le départ. La gêne est nouvelle et ne cède pas comme habituellement.",
+      "Coordination : transmettre les circonstances, l’état habituel et les signes observés. L’équipe décide si le projet de sortie doit être réévalué et explique la décision avec la personne.",
+      "Réévaluation : vérifier avec l’équipe l’évolution au repos et faire préciser par la personne ce qu’elle comprend du changement de projet et du suivi."
+    ]
+  },
+  {
+    "title": "La liste de sortie ne correspond pas",
+    "setting": "Transition hôpital–domicile, préparation de sortie",
+    "stem": "Une personne présente son ancienne liste de traitements. Elle remarque qu’une ligne n’est pas identique sur les nouveaux documents, et dit qu’elle comptait prendre les deux versions jusqu’au prochain rendez-vous. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : divergence entre deux listes et projet de les cumuler. On ignore si la différence est voulue, erronée ou simplement mal comprise.",
+      "Risques : doublon, omission ou reprise d’un traitement qui ne devait pas l’être. Réponse humaine : confusion et tentative raisonnable de ne rien oublier.",
+      "Priorité : faire vérifier les documents par les professionnels responsables avant le départ. Ne pas décider seul quelle liste doit être suivie.",
+      "Coordination : transmettre les deux documents au référent et solliciter, selon l’organisation, prescripteur et pharmacien. Une fois la liste clarifiée, prévoir l’information des relais de soins concernés.",
+      "Réévaluation : demander à la personne de montrer la liste qu’elle utilisera et d’expliquer avec ses mots quoi faire si une discordance réapparaît."
+    ]
+  },
+  {
+    "title": "La rougeur au talon",
+    "setting": "Soins de suite, mobilité réduite",
+    "stem": "Une personne reste longtemps au lit depuis quelques jours. Au soin d’hygiène, vous remarquez sur un talon une zone rouge délimitée qui ne blanchit pas à la pression légère. La peau est intacte et la personne dit que la zone est sensible. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : rougeur localisée persistante et sensibilité sur un point d’appui. Cela fait suspecter une lésion de pression débutante, à faire évaluer.",
+      "Risques : aggravation de la lésion, douleur et limitation de participation à la mobilisation. Réponse humaine : inconfort et appréhension possible des changements d’appui.",
+      "Priorité : signaler immédiatement l’observation au référent et éviter de prolonger l’appui sur la zone, en suivant le plan de prévention de l’équipe.",
+      "Coordination : partager l’état cutané et les habitudes de positionnement avec l’équipe. Adapter les aides, les mobilisations et la surveillance avec la personne.",
+      "Réévaluation : relever l’évolution de la couleur, de l’intégrité cutanée et du confort après adaptation ; tracer et signaler toute aggravation."
+    ]
+  },
+  {
+    "title": "Le premier lever après le repos",
+    "setting": "Gériatrie, réadaptation",
+    "stem": "Au lever, une personne dit que la pièce tourne, saisit la barrière et préfère se rasseoir. Le chemin jusqu’aux toilettes est encombré. Elle veut malgré tout y aller seule, pour garder son autonomie. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : vertige au lever ayant interrompu le déplacement. Le contexte ne permet pas de trancher la cause.",
+      "Risques : chute, blessure et renoncement ultérieur à la mobilisation. Réponse humaine : volonté d’autonomie et gêne à demander de l’aide.",
+      "Priorité : sécuriser la position assise et appeler le référent avant toute nouvelle tentative. Enlever l’obstacle ne suffit pas à expliquer ou faire disparaître le vertige.",
+      "Coordination : transmettre le contexte du lever, la durée de la gêne et le niveau habituel d’autonomie ; convenir avec l’équipe et la personne de l’aide adaptée.",
+      "Réévaluation : noter la disparition ou la persistance du vertige et réapprécier avec l’équipe le niveau d’assistance nécessaire lors du prochain déplacement."
+    ]
+  },
+  {
+    "title": "Le suivi difficile à concilier",
+    "setting": "Consultation de suivi d’une maladie chronique",
+    "stem": "Une personne vivant avec un diabète explique qu’elle comprend ses rendez-vous, mais qu’elle ne peut plus venir le matin depuis un changement d’horaires au travail. Deux rendez-vous ont été manqués et elle craint d’être jugée. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : rupture partielle du suivi, associée à un conflit d’horaires rapporté. Aucun déséquilibre biologique ne peut être déduit de ces seules données.",
+      "Risques : perte de continuité du suivi et difficultés repérées tardivement. Réponse humaine : peur du jugement avec désir de poursuivre un suivi compatible avec le travail.",
+      "Priorité : reconnaître l’obstacle et chercher une solution réaliste plutôt que répéter la consigne initiale. La difficulté paraît ici surtout organisationnelle.",
+      "Coordination : avec son accord, vérifier les créneaux, la possibilité d’un relais et le prochain rendez-vous avec les professionnels concernés.",
+      "Réévaluation : demander à la personne de reformuler le plan retenu et vérifier lors du prochain point si le rendez-vous a pu être réalisé."
+    ]
+  },
+  {
+    "title": "Un propos à prendre au sérieux",
+    "setting": "Unité de santé mentale, entretien de soirée",
+    "stem": "Une personne auparavant présente aux activités reste à l’écart. Elle dit à l’étudiant : « Je ne vois plus l’intérêt de continuer et j’ai peur de ce que je pourrais faire ce soir. » Puis elle demande que cela reste entre vous. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : propos exprimant une détresse et une crainte de passage à l’acte. Le retrait est une observation, pas un diagnostic.",
+      "Risques : atteinte à sa sécurité et isolement. Réponses humaines : désespoir, peur et besoin de confiance dans un échange déjà engagé.",
+      "Priorité : rester disponible auprès de la personne et alerter immédiatement l’équipe, sans promettre le secret. Expliquer calmement que le partage est nécessaire pour sa sécurité.",
+      "Coordination : rapporter les mots exacts à l’infirmier référent ; l’équipe qualifiée évalue l’urgence et organise la protection et le relais. Partager uniquement avec les professionnels concernés.",
+      "Réévaluation : poursuivre l’observation avec l’équipe et signaler les changements, sans considérer qu’un apaisement apparent suffit à lever le risque."
+    ]
+  },
+  {
+    "title": "Une information que l’on n’ose pas faire répéter",
+    "setting": "Accès aux soins, entretien en consultation",
+    "stem": "Pendant une consultation, une personne acquiesce à chaque explication. Une fois dans le couloir, elle explique qu’elle n’a pas compris le prochain rendez-vous et qu’elle n’a pas osé faire répéter. Son accompagnant veut parler à sa place. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : compréhension insuffisante du rendez-vous, malgré l’acquiescement. La préférence de communication n’a pas encore été établie.",
+      "Risques : rendez-vous manqué, dépendance subie à l’accompagnant et incompréhension persistante. Réponse humaine : gêne à demander une nouvelle explication.",
+      "Priorité : redonner directement la parole à la personne, en privé si elle le souhaite, et simplifier les informations. Vérifier la compréhension sans la mettre en échec.",
+      "Coordination : demander comment elle souhaite associer son accompagnant et rechercher une aide adaptée avec l’accueil ou l’équipe, notamment un interprète professionnel si nécessaire.",
+      "Réévaluation : lui demander de redire la date, le lieu et la marche à suivre, dans ses propres mots, et clarifier les points encore incertains."
+    ]
+  },
+  {
+    "title": "Une personne désorientée en fin de journée",
+    "setting": "Unité de soins, hospitalisation de courte durée",
+    "stem": "Une personne habituellement bien orientée au domicile demande à plusieurs reprises où elle se trouve. L’équipe signale qu’elle n’avait pas ces difficultés le matin. Elle paraît distraite, s’agite et veut partir chercher ses affaires. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problèmes actuels : désorientation récente, attention fluctuante et agitation. Une confusion aiguë est possible ; il ne faut pas l’attribuer automatiquement à l’âge.",
+      "Risques : chute, départ non sécurisé et cause aiguë non repérée. Réponse humaine : peur liée à l’environnement et besoin de repères.",
+      "Priorité : rester calme, sécuriser la situation et prévenir rapidement l’infirmier. Le changement par rapport à l’état de départ motive l’évaluation.",
+      "Coordination : comparer les observations entre postes et transmettre la chronologie ; recueillir l’état habituel auprès des relais autorisés si nécessaire.",
+      "Réévaluation : suivre avec l’équipe la vigilance, l’orientation et l’évolution des comportements à différents moments, puis tracer les changements."
+    ]
+  },
+  {
+    "title": "Quand le geste appris ne passe pas à la maison",
+    "setting": "Pédiatrie, préparation d’un retour à domicile",
+    "stem": "L’équipe montre à un parent comment utiliser le matériel prévu dans le plan de soins. Lors d’un essai, le parent oublie une étape et demande à son enfant de s’en charger. Il dit craindre de faire une erreur seul à domicile. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problème actuel : une étape de l’utilisation n’est pas maîtrisée lors de l’essai. L’âge ou le niveau d’autonomie de l’enfant ne permet pas ici de lui transférer la responsabilité.",
+      "Risques : utilisation inadaptée et retard à demander de l’aide. Réponses humaines : peur de se tromper chez le parent et charge possible pour l’enfant.",
+      "Priorité : reprendre l’explication une étape à la fois, puis vérifier par un nouvel essai. La démonstration seule ne confirme pas l’acquisition.",
+      "Coordination : signaler le besoin d’entraînement à l’équipe, convenir du relais après la sortie et vérifier sur le support remis qui contacter en cas de difficulté.",
+      "Réévaluation : le parent refait le geste devant l’équipe et sait dire quand et comment demander de l’aide. Adapter le plan si l’essai reste difficile."
+    ]
+  },
+  {
+    "title": "Une toilette qui ne convient plus",
+    "setting": "Accompagnement palliatif, soins de confort",
+    "stem": "Une personne dit que la toilette complète prévue l’épuise. Elle souhaite seulement se rafraîchir le visage pour accueillir une visite et signale une douleur quand elle tourne sur le côté. Repère les problèmes et les signes, les risques et les réponses humaines. Justifie ta priorité, les relais à mobiliser et ce que tu réévalues.",
+    "correction": [
+      "Problèmes actuels : fatigue et douleur à la mobilisation, avec refus de la toilette complète à cet instant.",
+      "Risques : douleur majorée si l’on maintient le soin prévu, épuisement et perte de confiance. Réponse humaine : préférence explicite de préserver son énergie pour la visite.",
+      "Priorité : respecter la demande, proposer un soin de confort adapté avec son accord et signaler la douleur au référent. Le soin est ajusté au but de la personne.",
+      "Coordination : partager le choix avec l’équipe, revoir le moment et la manière de mobiliser et, si nécessaire, solliciter le relais palliatif du service.",
+      "Réévaluation : vérifier après le soin le confort, la douleur et la fatigue ; demander si l’aménagement lui convient et tracer son souhait."
+    ]
+  }
+]
