@@ -166,7 +166,7 @@ function injectStyles() {
 .ifr-ctrl.main{background:#d0aa72;color:#12333b;border-color:#d0aa72;min-width:52px}
 .ifr-sel{background:#0d2830;color:#eef4f2;border:1px solid #3f6a72;border-radius:9px;padding:7px 6px;font:inherit;font-size:12.5px}
 .ifr-hide{margin-left:auto}
-@media (max-width:560px){.ifr-prog{min-width:0}.ifr-bar .ifr-msg{display:none}}
+@media (max-width:560px){.ifr-prog{min-width:0}.ifr-bar .ifr-msg{white-space:normal}}
 `;
   const st = el('style', { id: 'ifr-styles' });
   st.textContent = css;
@@ -323,6 +323,7 @@ function applySearch() {
 
 function openPanel() {
   if (!catalog.length) { alert('Le catalogue des cours n’a pas pu être lu. Recharge la page du classeur.'); return; }
+  warmUpVoice();
   if (overlay) { overlay.style.display = ''; return; }
   buildPanel();
 }
@@ -360,6 +361,7 @@ function buildBar() {
     voiceChoice = voiceSel.value;
     saveLS(LS_VOICE, voiceChoice);
     naturalFails = 0;
+    if (voiceChoice !== 'device') { voiceReady = false; warmUpVoice(); }
     if (playing) { /* relancer le passage en cours avec la nouvelle voix */
       const s = ++serial;
       haltSound();
@@ -475,6 +477,7 @@ function pickVoice() {
 /* Voix naturelle Piper : même worker et même protocole que le lecteur intégré
    (./audio/lecteur-voix.mjs ; messages {request, voice, text} -> {request, buffer|error}). */
 function dropWorker() {
+  voiceReady = false; voiceWarming = false;
   if (voiceWorker) { try { voiceWorker.terminate(); } catch (e) {} voiceWorker = null; }
   for (const job of voiceJobs.values()) { clearTimeout(job.timer); job.reject(new Error('worker')); }
   voiceJobs.clear();
@@ -498,6 +501,14 @@ function renderNatural(text) {
     voiceJobs.set(request, { resolve, reject, timer });
     voiceWorker.postMessage({ request, voice: voiceChoice, text });
   });
+}
+let voiceReady = false;   /* le modèle de voix est chargé et a déjà répondu */
+let voiceWarming = false;
+function warmUpVoice() { /* précharger la voix dès l'ouverture du panneau : le premier rendu télécharge le modèle */
+  if (voiceChoice === 'device' || voiceReady || voiceWarming) return;
+  voiceWarming = true;
+  renderNatural('Prêt.').then(() => { voiceReady = true; voiceWarming = false; })
+    .catch(() => { voiceWarming = false; });
 }
 function haltSound() { /* coupe le son en cours, sans toucher à l'état de lecture */
   if (currentSource) {
@@ -531,8 +542,9 @@ async function speakNatural(s) {
     let wave;
     if (lookahead && lookahead.index === index) { wave = await lookahead.promise; lookahead = null; }
     else {
-      if (index === 0 && chunksSpoken === 0) setMsg('Préparation de la voix… le premier chargement peut prendre un moment.');
+      if (!voiceReady) setMsg('Préparation de la voix… le premier chargement peut prendre une minute, ne ferme pas la page.');
       wave = await renderNatural(chunks[index].text);
+      voiceReady = true;
     }
     if (s !== serial || !playing) return;
     const buffer = await audioCtx.decodeAudioData(wave);
