@@ -542,19 +542,27 @@ function togglePause() {
 }
 
 function startPlayback() {
-  if (!('speechSynthesis' in window)) { alert('La lecture vocale est indisponible dans ce navigateur. Essaie dans Chrome ou Safari.'); return; }
-  const chosen = catalog.filter(r => selected.has(r.id));
-  if (!chosen.length) return;
-  try { speechSynthesis.cancel(); } catch (e) {} /* ne pas se superposer au lecteur intégré */
-  serial++;
-  queue = mode === 'aleatoire' ? shuffle(chosen.slice()) : chosen.slice();
-  playing = true; paused = false; consecutiveSkips = 0;
   buildBarOnce();
   showBar();
-  setMsg('');
-  requestWakeLock();
-  startKeepAlive();
-  playCourse(0, serial);
+  try {
+    if (!('speechSynthesis' in window)) {
+      barTitle.textContent = '🔁 Repeat';
+      setMsg('La voix n’est pas disponible dans ce navigateur. Ouvre le classeur dans Chrome pour écouter tes cours.');
+      return;
+    }
+    const chosen = catalog.filter(r => selected.has(r.id));
+    if (!chosen.length) { setMsg('Aucun cours coché : rouvre le panneau Repeat et coche des cours.'); return; }
+    setMsg('Préparation…');
+    try { speechSynthesis.cancel(); } catch (e) {} /* ne pas se superposer au lecteur intégré */
+    serial++;
+    queue = mode === 'aleatoire' ? shuffle(chosen.slice()) : chosen.slice();
+    playing = true; paused = false; consecutiveSkips = 0;
+    requestWakeLock();
+    startKeepAlive();
+    playCourse(0, serial);
+  } catch (err) {
+    setMsg('Oups, un souci technique au démarrage de la lecture. Réessaie, ou rouvre le classeur dans Chrome.');
+  }
 }
 
 function stopPlayback(message) {
