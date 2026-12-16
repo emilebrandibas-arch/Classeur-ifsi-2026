@@ -441,6 +441,8 @@ function pickVoice() {
 }
 
 /* ---------------- Moteur de lecture ---------------- */
+let utterErrors = 0;   /* erreurs de voix consécutives */
+let chunksSpoken = 0;  /* passages réellement lus dans le cours courant */
 function speakCurrent() {
   const s = serial;
   if (!playing || s !== serial) return;
@@ -451,10 +453,15 @@ function speakCurrent() {
   u.rate = rate;
   const v = pickVoice();
   if (v) u.voice = v;
-  u.onend = () => { if (s !== serial || !playing) return; chunkIdx++; speakCurrent(); };
+  u.onend = () => { if (s !== serial || !playing) return; utterErrors = 0; chunksSpoken++; chunkIdx++; speakCurrent(); };
   u.onerror = ev => {
     if (s !== serial || !playing) return;
     if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+    utterErrors++;
+    if (utterErrors >= 3 && chunksSpoken === 0) {
+      stopPlayback('La voix n’a pas pu démarrer dans ce navigateur. Essaie d’ouvrir le classeur dans Chrome.');
+      return;
+    }
     chunkIdx++; speakCurrent();
   };
   try { speechSynthesis.speak(u); } catch (e) { chunkIdx++; speakCurrent(); }
@@ -483,6 +490,7 @@ async function playCourse(idx, keepSerial) {
     return playCourse(next, s);
   }
   consecutiveSkips = 0;
+  utterErrors = 0; chunksSpoken = 0;
   chunks = list;
   setMsg('');
   /* Préchargement du cours suivant : enchaînement sans blanc */
