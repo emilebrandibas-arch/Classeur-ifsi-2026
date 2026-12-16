@@ -378,6 +378,7 @@ function buildBar() {
     rate = parseFloat(rateSel.value) || 1;
     saveLS(LS_RATE, String(rate));
     if (currentSource) { try { currentSource.playbackRate.value = rate; } catch (e) {} }
+    if (mp3El) { try { mp3El.playbackRate = rate; } catch (e) {} }
   };
   l2.appendChild(rateSel);
 
@@ -400,8 +401,9 @@ function updateBar() {
   const rec = queue[courseIdx];
   if (!rec) return;
   barTitle.textContent = '🔁 ' + rec.title;
-  barProg.textContent = 'Cours ' + (courseIdx + 1) + '/' + queue.length +
-    ' · Passage ' + Math.min(chunkIdx + 1, chunks.length) + '/' + chunks.length;
+  barProg.textContent = 'Cours ' + (courseIdx + 1) + '/' + queue.length + (mp3Active && mp3El
+    ? ' · ' + fmtTime(mp3El.currentTime) + ' / ' + fmtTime(mp3El.duration)
+    : ' · Passage ' + Math.min(chunkIdx + 1, chunks.length) + '/' + chunks.length);
   playBtn.textContent = paused ? '▶' : '⏸';
   if ('mediaSession' in navigator) {
     try { navigator.mediaSession.playbackState = paused ? 'paused' : 'playing'; } catch (e) {}
@@ -576,6 +578,7 @@ async function speakNatural(s) {
   } catch (e) {
     if (s !== serial || !playing) return;
     naturalFails++;
+    if (naturalFails === 1) { setMsg('La voix peine à démarrer, nouvel essai…'); speakCurrent(s); return; }
     if (naturalFails >= 2 && voiceChoice !== 'device') {
       /* Repli sur la voix du téléphone, comme le propose le lecteur intégré */
       voiceChoice = 'device';
@@ -614,6 +617,59 @@ function speakDevice(s) {
   try { speechSynthesis.speak(u); } catch (e) { chunkIdx++; speakCurrent(s); }
 }
 
+/* ---------------- Audio enregistré (MP3 hébergés sur le classeur) ----------------
+   Moteur principal : un vrai fichier audio lu par la balise <audio>, qui
+   fonctionne dans tous les navigateurs, y compris intégrés. Les cours sans
+   MP3 retombent sur les voix de secours (naturelle puis téléphone). */
+let mp3El = null, mp3Active = false;
+function fmtTime(sec) {
+  if (!isFinite(sec) || sec == null) return '–:--';
+  sec = Math.max(0, Math.round(sec));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function ensureMp3El() {
+  if (mp3El) return mp3El;
+  mp3El = new Audio();
+  mp3El.preload = 'auto';
+  mp3El.addEventListener('ended', () => {
+    if (!mp3Active || !playing) return;
+    if (mode === 'repeter-cours') { mp3El.currentTime = 0; void mp3El.play().catch(() => {}); return; }
+    const next = nextIndex(1);
+    if (next == null) { finishSelection(); return; }
+    serial++;
+    playCourse(next, serial);
+  });
+  mp3El.addEventListener('timeupdate', () => { if (mp3Active) updateBar(); });
+  return mp3El;
+}
+function stopMp3() {
+  mp3Active = false;
+  if (mp3El) { try { mp3El.pause(); } catch (e) {} }
+}
+function tryMp3(rec, s) { /* true si le MP3 du cours démarre vraiment */
+  return new Promise(resolve => {
+    const a = ensureMp3El();
+    let done = false;
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      a.removeEventListener('playing', onPlay);
+      a.removeEventListener('error', onErr);
+      resolve(ok);
+    };
+    const onPlay = () => finish(true);
+    const onErr = () => finish(false);
+    a.addEventListener('playing', onPlay);
+    a.addEventListener('error', onErr);
+    a.playbackRate = rate;
+    a.src = './audio/mp3/' + rec.id + '.mp3';
+    const p = a.play();
+    if (p && p.catch) p.catch(() => finish(false));
+    setTimeout(() => finish(!a.paused && a.readyState > 2), 8000);
+    void s;
+  });
+}
+
 async function playCourse(idx, keepSerial) {
   const s = keepSerial != null ? keepSerial : ++serial;
   courseIdx = idx;
@@ -623,8 +679,22 @@ async function playCourse(idx, keepSerial) {
   showBar();
   barTitle.textContent = '🔁 ' + rec.title;
   barProg.textContent = 'Cours ' + (courseIdx + 1) + '/' + queue.length + ' · Chargement…';
-  setMsg('Chargement du texte…');
+  setMsg('Chargement…');
   updateMediaSession(rec);
+  /* 1) Audio enregistré, si le cours en possède un */
+  stopMp3();
+  const mp3ok = await tryMp3(rec, s);
+  if (s !== serial || !playing) { stopMp3(); return; }
+  if (mp3ok) {
+    mp3Active = true;
+    consecutiveSkips = 0;
+    setMsg('');
+    updateBar();
+    return;
+  }
+  stopMp3();
+  /* 2) Repli : lecture du texte du PDF par les voix de secours */
+  setMsg('Chargement du texte…');
   let list = null;
   try { list = await loadChunks(rec); } catch (e) { list = null; }
   if (s !== serial || !playing) return;
@@ -690,6 +760,12 @@ function stepCourse(dir) {
 
 function togglePause() {
   if (!playing) return;
+  if (mp3Active && mp3El) {
+    if (mp3El.paused) { void mp3El.play().catch(() => {}); paused = false; }
+    else { mp3El.pause(); paused = true; }
+    updateBar();
+    return;
+  }
   try {
     if (voiceChoice === 'device') {
       if (paused) { speechSynthesis.resume(); paused = false; }
@@ -732,6 +808,7 @@ function stopPlayback(message) {
   serial++;
   playing = false; paused = false;
   chunks = []; chunkIdx = 0;
+  stopMp3();
   haltSound();
   if (audioCtx && audioCtx.state === 'suspended') { try { void audioCtx.resume(); } catch (e) {} }
   releaseWakeLock();
