@@ -14,6 +14,8 @@
 const LS_SELECTION = 'ifsi.repeat.selection.v1';
 const LS_MODE      = 'ifsi.repeat.mode.v1';
 const LS_RATE      = 'ifsi.repeat.rate.v1';
+const LS_VOICE     = 'ifsi.repeat.voice.v1';
+const VOICES = [['siwis', 'Voix féminine'], ['tom', 'Voix masculine'], ['device', 'Voix du téléphone']];
 const MODES = [
   ['boucle',        '🔁 Boucle — la sélection recommence'],
   ['une-fois',      '➡️ Une fois — puis arrêt'],
@@ -53,6 +55,16 @@ const chunkCache = new Map(); /* id -> Promise<chunks[]> */
 let sleepTimerId = null;
 let wakeLock = null;
 let keepAliveId = null;
+
+/* Voix naturelle (même moteur Piper que le lecteur intégré du classeur) */
+let voiceChoice = 'siwis';   /* 'siwis' | 'tom' | 'device' */
+let audioCtx = null;
+let voiceWorker = null;
+const voiceJobs = new Map();
+let voiceReq = 0;
+let currentSource = null;    /* AudioBufferSourceNode en cours */
+let lookahead = null;        /* {index, promise} : passage suivant déjà rendu */
+let naturalFails = 0;        /* échecs consécutifs de la voix naturelle */
 
 /* ---------------- Petits utilitaires ---------------- */
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -317,7 +329,7 @@ function openPanel() {
 function closePanel() { if (overlay) overlay.style.display = 'none'; }
 
 /* ---------------- Barre de lecture ---------------- */
-let bar = null, barTitle = null, barMsg = null, barProg = null, playBtn = null, rateSel = null, timerSel = null;
+let bar = null, barTitle = null, barMsg = null, barProg = null, playBtn = null, rateSel = null, timerSel = null, voiceSel = null;
 
 function buildBar() {
   bar = el('div', { className: 'ifr-bar', role: 'region', 'aria-label': 'Repeat — lecture en cours' });
@@ -341,10 +353,30 @@ function buildBar() {
   mkCtrl('⏭', 'Cours suivant', () => stepCourse(1));
   mkCtrl('⏹', 'Arrêter la lecture', () => stopPlayback('Lecture arrêtée.'));
 
+  voiceSel = el('select', { className: 'ifr-sel', 'aria-label': 'Voix de lecture' });
+  for (const [v, lab] of VOICES) voiceSel.add(new Option(lab, v));
+  voiceSel.value = voiceChoice;
+  voiceSel.onchange = () => {
+    voiceChoice = voiceSel.value;
+    saveLS(LS_VOICE, voiceChoice);
+    naturalFails = 0;
+    if (playing) { /* relancer le passage en cours avec la nouvelle voix */
+      const s = ++serial;
+      haltSound();
+      paused = false;
+      speakCurrent(s);
+    }
+  };
+  l2.appendChild(voiceSel);
+
   rateSel = el('select', { className: 'ifr-sel', 'aria-label': 'Vitesse de lecture' });
   for (const [v, lab] of RATES) rateSel.add(new Option(lab, v));
   rateSel.value = String(rate);
-  rateSel.onchange = () => { rate = parseFloat(rateSel.value) || 1; saveLS(LS_RATE, String(rate)); };
+  rateSel.onchange = () => {
+    rate = parseFloat(rateSel.value) || 1;
+    saveLS(LS_RATE, String(rate));
+    if (currentSource) { try { currentSource.playbackRate.value = rate; } catch (e) {} }
+  };
   l2.appendChild(rateSel);
 
   timerSel = el('select', { className: 'ifr-sel', 'aria-label': 'Minuteur d’arrêt' });
@@ -440,20 +472,123 @@ function pickVoice() {
   } catch (e) { return null; }
 }
 
+/* Voix naturelle Piper : même worker et même protocole que le lecteur intégré
+   (./audio/lecteur-voix.mjs ; messages {request, voice, text} -> {request, buffer|error}). */
+function dropWorker() {
+  if (voiceWorker) { try { voiceWorker.terminate(); } catch (e) {} voiceWorker = null; }
+  for (const job of voiceJobs.values()) { clearTimeout(job.timer); job.reject(new Error('worker')); }
+  voiceJobs.clear();
+  lookahead = null;
+}
+function renderNatural(text) {
+  if (!voiceWorker) {
+    voiceWorker = new Worker(new URL('./audio/lecteur-voix.mjs', location.href), { type: 'module' });
+    voiceWorker.onmessage = ({ data }) => {
+      const job = voiceJobs.get(data.request);
+      if (!job) return;
+      voiceJobs.delete(data.request);
+      clearTimeout(job.timer);
+      if (data.error) job.reject(new Error(data.error)); else job.resolve(data.buffer);
+    };
+    voiceWorker.onerror = () => dropWorker();
+  }
+  const request = ++voiceReq;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => dropWorker(), 120000);
+    voiceJobs.set(request, { resolve, reject, timer });
+    voiceWorker.postMessage({ request, voice: voiceChoice, text });
+  });
+}
+function haltSound() { /* coupe le son en cours, sans toucher à l'état de lecture */
+  if (currentSource) {
+    currentSource.onended = null;
+    try { currentSource.stop(); } catch (e) {}
+    try { currentSource.disconnect(); } catch (e) {}
+    currentSource = null;
+  }
+  if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch (e) {} }
+  lookahead = null;
+}
+
 /* ---------------- Moteur de lecture ---------------- */
 let utterErrors = 0;   /* erreurs de voix consécutives */
 let chunksSpoken = 0;  /* passages réellement lus dans le cours courant */
-function speakCurrent() {
-  const s = serial;
-  if (!playing || s !== serial) return;
+function speakCurrent(s) {
+  const ser = s != null ? s : serial;
+  if (!playing || ser !== serial) return;
   if (chunkIdx >= chunks.length) { onCourseEnd(); return; }
   updateBar();
+  if (voiceChoice === 'device') speakDevice(ser);
+  else void speakNatural(ser);
+}
+
+/* Lecture par la voix naturelle (audio généré, joué via AudioContext) */
+async function speakNatural(s) {
+  const index = chunkIdx;
+  try {
+    if (!audioCtx) throw new Error('audio');
+    if (audioCtx.state === 'suspended' && !paused) { try { await audioCtx.resume(); } catch (e) {} }
+    let wave;
+    if (lookahead && lookahead.index === index) { wave = await lookahead.promise; lookahead = null; }
+    else {
+      if (index === 0 && chunksSpoken === 0) setMsg('Préparation de la voix… le premier chargement peut prendre un moment.');
+      wave = await renderNatural(chunks[index].text);
+    }
+    if (s !== serial || !playing) return;
+    const buffer = await audioCtx.decodeAudioData(wave);
+    if (s !== serial || !playing) return;
+    if (audioCtx.state !== 'running') throw new Error('audio');
+    naturalFails = 0;
+    setMsg('');
+    updateBar();
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(audioCtx.destination);
+    source.onended = () => {
+      if (s !== serial || !playing) return;
+      currentSource = null;
+      chunksSpoken++;
+      chunkIdx++;
+      const pauseMs = /[.!?]$/.test(chunks[index].text) ? 165 : 50;
+      setTimeout(() => speakCurrent(s), pauseMs);
+    };
+    currentSource = source;
+    source.start();
+    /* Rendre le passage suivant pendant l'écoute : enchaînement sans blanc */
+    if (index + 1 < chunks.length) {
+      const p = renderNatural(chunks[index + 1].text);
+      p.catch(() => {});
+      lookahead = { index: index + 1, promise: p };
+    }
+  } catch (e) {
+    if (s !== serial || !playing) return;
+    naturalFails++;
+    if (naturalFails >= 2 && voiceChoice !== 'device') {
+      /* Repli sur la voix du téléphone, comme le propose le lecteur intégré */
+      voiceChoice = 'device';
+      if (voiceSel) voiceSel.value = 'device';
+      saveLS(LS_VOICE, voiceChoice);
+      setMsg('La voix naturelle n’a pas démarré : je bascule sur la voix du téléphone.');
+      speakCurrent(s);
+      return;
+    }
+    stopPlayback('La voix n’a pas pu démarrer. Vérifie le son de l’appareil, puis réessaie.');
+  }
+}
+
+/* Lecture par la synthèse vocale de l'appareil (repli) */
+function speakDevice(s) {
+  if (!window.speechSynthesis) {
+    stopPlayback('La voix n’est pas disponible dans ce navigateur. Ouvre le classeur dans Chrome pour écouter tes cours.');
+    return;
+  }
   const u = new SpeechSynthesisUtterance(chunks[chunkIdx].text);
   u.lang = 'fr-FR';
   u.rate = rate;
   const v = pickVoice();
   if (v) u.voice = v;
-  u.onend = () => { if (s !== serial || !playing) return; utterErrors = 0; chunksSpoken++; chunkIdx++; speakCurrent(); };
+  u.onend = () => { if (s !== serial || !playing) return; utterErrors = 0; chunksSpoken++; chunkIdx++; speakCurrent(s); };
   u.onerror = ev => {
     if (s !== serial || !playing) return;
     if (ev.error === 'interrupted' || ev.error === 'canceled') return;
@@ -462,9 +597,9 @@ function speakCurrent() {
       stopPlayback('La voix n’a pas pu démarrer dans ce navigateur. Essaie d’ouvrir le classeur dans Chrome.');
       return;
     }
-    chunkIdx++; speakCurrent();
+    chunkIdx++; speakCurrent(s);
   };
-  try { speechSynthesis.speak(u); } catch (e) { chunkIdx++; speakCurrent(); }
+  try { speechSynthesis.speak(u); } catch (e) { chunkIdx++; speakCurrent(s); }
 }
 
 async function playCourse(idx, keepSerial) {
@@ -490,7 +625,7 @@ async function playCourse(idx, keepSerial) {
     return playCourse(next, s);
   }
   consecutiveSkips = 0;
-  utterErrors = 0; chunksSpoken = 0;
+  utterErrors = 0; chunksSpoken = 0; naturalFails = 0;
   chunks = list;
   setMsg('');
   /* Préchargement du cours suivant : enchaînement sans blanc */
@@ -535,16 +670,22 @@ function stepCourse(dir) {
     return;
   }
   serial++;
-  try { speechSynthesis.cancel(); } catch (e) {}
+  haltSound();
   paused = false;
+  if (audioCtx && audioCtx.state === 'suspended') { try { void audioCtx.resume(); } catch (e) {} }
   playCourse(n, serial);
 }
 
 function togglePause() {
   if (!playing) return;
   try {
-    if (paused) { speechSynthesis.resume(); paused = false; }
-    else { speechSynthesis.pause(); paused = true; }
+    if (voiceChoice === 'device') {
+      if (paused) { speechSynthesis.resume(); paused = false; }
+      else { speechSynthesis.pause(); paused = true; }
+    } else if (audioCtx) {
+      if (paused) { void audioCtx.resume(); paused = false; }
+      else { void audioCtx.suspend(); paused = true; }
+    }
   } catch (e) {}
   updateBar();
 }
@@ -553,15 +694,17 @@ function startPlayback() {
   buildBarOnce();
   showBar();
   try {
-    if (!('speechSynthesis' in window)) {
-      barTitle.textContent = '🔁 Repeat';
-      setMsg('La voix n’est pas disponible dans ce navigateur. Ouvre le classeur dans Chrome pour écouter tes cours.');
-      return;
-    }
     const chosen = catalog.filter(r => selected.has(r.id));
     if (!chosen.length) { setMsg('Aucun cours coché : rouvre le panneau Repeat et coche des cours.'); return; }
     setMsg('Préparation…');
-    try { speechSynthesis.cancel(); } catch (e) {} /* ne pas se superposer au lecteur intégré */
+    /* Activer le son dans le geste de l'utilisateur (clic sur Écouter) */
+    try {
+      if (window.AudioContext) {
+        if (!audioCtx) audioCtx = new AudioContext();
+        void audioCtx.resume();
+      }
+    } catch (e) {}
+    if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch (e) {} } /* ne pas se superposer au lecteur intégré */
     serial++;
     queue = mode === 'aleatoire' ? shuffle(chosen.slice()) : chosen.slice();
     playing = true; paused = false; consecutiveSkips = 0;
@@ -577,7 +720,8 @@ function stopPlayback(message) {
   serial++;
   playing = false; paused = false;
   chunks = []; chunkIdx = 0;
-  try { speechSynthesis.cancel(); } catch (e) {}
+  haltSound();
+  if (audioCtx && audioCtx.state === 'suspended') { try { void audioCtx.resume(); } catch (e) {} }
   releaseWakeLock();
   stopKeepAlive();
   if (bar && queue.length) {
@@ -657,6 +801,8 @@ async function init() {
   if (savedMode && MODES.some(m => m[0] === savedMode)) mode = savedMode;
   const savedRate = parseFloat(loadLS(LS_RATE) || '');
   if (savedRate && RATES.some(r => parseFloat(r[0]) === savedRate)) rate = savedRate;
+  const savedVoice = loadLS(LS_VOICE);
+  if (savedVoice && VOICES.some(v => v[0] === savedVoice)) voiceChoice = savedVoice;
 
   catalog = await loadCatalog();
   /* Ne conserver de la sélection restaurée que les ids encore présents */
